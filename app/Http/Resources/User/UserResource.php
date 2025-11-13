@@ -1,0 +1,29 @@
+<?php
+
+namespace App\Http\Resources\User;
+
+use App\Http\Resources\BaseResource;
+
+class UserResource extends BaseResource
+{
+    public function toArray($request): array
+    {
+        return [
+            'id' => $this->id,
+            'name' => $this->name,
+            'email' => $this->email,
+            'login_id' => $this->login_id,
+            'nic' => $this->nic,
+            'phone' => $this->phone,
+            'alternative_phone' => $this->alternative_phone,
+            'profile_photo' => $this->profile_photo ? asset('storage/'.$this->profile_photo) : null,
+            'area' => $this->area,
+            'address' => $this->address,
+            'status' => $this->status,
+            'role' => $this->current_role,
+            'roles' => $this->whenLoaded('roles', fn () => $this->roles->pluck('name')->values()->all()),
+            'permissions' => $this->getAllPermissions()->pluck('name')->values()->all(),
+        ];
+    }
+}
+

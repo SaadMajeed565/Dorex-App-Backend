@@ -1,0 +1,147 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Http\Requests\Payment\PaymentRequest;
+use App\Http\Resources\Payment\PaymentResource;
+use App\Models\Payment;
+use App\Services\PaymentService;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+
+class PaymentController extends Controller
+{
+    protected PaymentService $paymentService;
+
+    public function __construct(PaymentService $paymentService)
+    {
+        $this->paymentService = $paymentService;
+    }
+
+    /**
+     * Display a listing of payments.
+     */
+    public function index(): JsonResponse
+    {
+        $payments = Payment::with(['customer', 'employee', 'subscription'])->get();
+
+        return response()->json([
+            'status' => true,
+            'payments' => PaymentResource::collection($payments),
+        ]);
+    }
+
+    /**
+     * Store a newly created payment.
+     */
+    public function store(PaymentRequest $request): JsonResponse
+    {
+        $validated = $request->validated();
+
+        $payment = DB::transaction(function () use ($validated) {
+            return $this->paymentService->create($validated);
+        });
+
+        return response()->json([
+            'status' => true,
+            'message' => 'Payment created successfully',
+            'payment' => new PaymentResource($payment->load(['customer', 'employee', 'subscription'])),
+        ], 201);
+    }
+
+    /**
+     * Display the specified payment.
+     */
+    public function show(Payment $payment): JsonResponse
+    {
+        $payment->load(['customer', 'employee', 'subscription']);
+
+        return response()->json([
+            'status' => true,
+            'message' => 'Payment retrieved successfully',
+            'payment' => new PaymentResource($payment),
+        ]);
+    }
+
+    /**
+     * Update the specified payment.
+     */
+    public function update(PaymentRequest $request, Payment $payment): JsonResponse
+    {
+        $validated = $request->validated();
+
+        $payment = DB::transaction(function () use ($payment, $validated) {
+            return $this->paymentService->update($payment, $validated);
+        });
+
+        return response()->json([
+            'status' => true,
+            'message' => 'Payment updated successfully',
+            'payment' => new PaymentResource($payment->load(['customer', 'employee', 'subscription'])),
+        ]);
+    }
+
+    /**
+     * Soft delete the specified payment.
+     */
+    public function destroy(Payment $payment): JsonResponse
+    {
+        DB::transaction(function () use ($payment) {
+            $payment->delete();
+        });
+
+        return response()->json([
+            'status' => true,
+            'message' => 'Payment deleted successfully',
+        ]);
+    }
+
+    /**
+     * List soft-deleted payments.
+     */
+    public function trashed(): JsonResponse
+    {
+        $payments = Payment::onlyTrashed()->with(['customer', 'employee', 'subscription'])->get();
+
+        return response()->json([
+            'status' => true,
+            'payments' => PaymentResource::collection($payments),
+        ]);
+    }
+
+    /**
+     * Restore a soft-deleted payment.
+     */
+    public function restore($id): JsonResponse
+    {
+        $payment = Payment::onlyTrashed()->with(['customer', 'employee', 'subscription'])->findOrFail($id);
+
+        DB::transaction(function () use ($payment) {
+            $payment->restore();
+        });
+
+        return response()->json([
+            'status' => true,
+            'message' => 'Payment restored successfully',
+            'payment' => new PaymentResource($payment),
+        ]);
+    }
+
+    /**
+     * Permanently delete a soft-deleted payment.
+     */
+    public function forceDelete($id): JsonResponse
+    {
+        $payment = Payment::onlyTrashed()->with(['customer', 'employee', 'subscription'])->findOrFail($id);
+
+        DB::transaction(function () use ($payment) {
+            $payment->forceDelete();
+        });
+
+        return response()->json([
+            'status' => true,
+            'message' => 'Payment permanently deleted',
+        ]);
+    }
+}

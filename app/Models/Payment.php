@@ -1,0 +1,66 @@
+<?php
+
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\SoftDeletes;
+
+class Payment extends Model
+{
+    use SoftDeletes;
+
+    /**
+     * The attributes that are mass assignable.
+     */
+    protected $fillable = [
+        'customer_id',
+        'employee_id',
+        'subscription_id',
+        'amount',
+        'balance_after',
+        'discount',
+        'late_fee',
+        // 'payment_mode_id', // uncomment if you re-enable this field
+        'slip_no',
+        'pay_date',
+    ];
+
+    /**
+     * The attributes that should be cast to native types.
+     */
+    protected $casts = [
+        'pay_date' => 'date',
+        'amount' => 'decimal:2',
+        'balance_after' => 'decimal:2',
+        'discount' => 'decimal:2',
+        'late_fee' => 'decimal:2',
+    ];
+
+    /**
+     * Relationships
+     */
+
+    // Customer who made the payment
+    public function customer()
+    {
+        return $this->belongsTo(Customer::class);
+    }
+
+    // Employee (collector) who received the payment
+    public function employee()
+    {
+        return $this->belongsTo(Employee::class);
+    }
+
+    // Related subscription (if any)
+    public function subscription()
+    {
+        return $this->belongsTo(Subscription::class);
+    }
+
+    // Payment mode (if you re-enable it in migration)
+    // public function paymentMode()
+    // {
+    //     return $this->belongsTo(PaymentMode::class);
+    // }
+}
