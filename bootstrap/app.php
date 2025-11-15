@@ -16,6 +16,13 @@ return Application::configure(basePath: dirname(__DIR__))
             \Laravel\Sanctum\Http\Middleware\EnsureFrontendRequestsAreStateful::class,
         ]);
 
+        // Tenancy middleware - initialize tenancy by domain or subdomain
+        // Only initializes tenancy for non-central domains
+        // Note: PreventAccessFromCentralDomains is applied only to tenant routes, not globally
+        $middleware->prepend([
+            \App\Http\Middleware\InitializeTenancyConditionally::class,
+        ]);
+
         $middleware->alias([
             'verified' => \App\Http\Middleware\EnsureEmailIsVerified::class,
             'role' => \Spatie\Permission\Middleware\RoleMiddleware::class,

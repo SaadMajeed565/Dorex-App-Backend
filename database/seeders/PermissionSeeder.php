@@ -73,5 +73,21 @@ class PermissionSeeder extends Seeder
             ['name' => 'can-edit', 'guard_name' => $guard],
             ['guard_name' => $guard]
         );
+
+        // Tenant management permissions (for central/super admin)
+        $tenantPermissions = [
+            'view-tenant',
+            'create-tenant',
+            'update-tenant',
+            'delete-tenant',
+            'manage-tenants', // Master permission for all tenant operations
+        ];
+
+        foreach ($tenantPermissions as $permissionName) {
+            Permission::firstOrCreate(
+                ['name' => $permissionName, 'guard_name' => $guard],
+                ['guard_name' => $guard]
+            );
+        }
     }
 }

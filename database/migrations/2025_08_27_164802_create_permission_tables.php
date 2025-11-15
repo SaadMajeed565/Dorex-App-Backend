@@ -8,6 +8,14 @@ return new class extends Migration
 {
     /**
      * Run the migrations.
+     * 
+     * This creates the permission and role tables for Spatie Permission package.
+     * 
+     * ⚠️ IMPORTANT: This migration is for CENTRAL database only.
+     * Central database needs permission tables for super-admin role management.
+     * 
+     * Tenant databases have their own permission tables migration in:
+     * database/migrations/tenant/2025_08_27_164802_create_permission_tables.php
      */
     public function up(): void
     {
@@ -134,3 +142,4 @@ return new class extends Migration
         Schema::drop($tableNames['permissions']);
     }
 };
+

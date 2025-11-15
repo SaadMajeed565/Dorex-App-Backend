@@ -6,6 +6,13 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
+/**
+ * Subscription Model
+ * 
+ * IMPORTANT: This model does NOT use BelongsToTenant trait because:
+ * - In multi-database tenant setup, each tenant has its own isolated database
+ * - No tenant_id column is needed - database isolation is handled at connection level
+ */
 class Subscription extends Model
 {
     use HasFactory, SoftDeletes;

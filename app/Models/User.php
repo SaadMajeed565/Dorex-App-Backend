@@ -9,10 +9,33 @@ use Laravel\Sanctum\HasApiTokens;
 use Spatie\Permission\Traits\HasRoles;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
-
+/**
+ * User Model
+ * 
+ * IMPORTANT: This model does NOT use BelongsToTenant trait because:
+ * - In multi-database tenant setup, each tenant has its own isolated database
+ * - No tenant_id column is needed - database isolation is handled at connection level
+ * - The getConnectionName() method handles switching between central and tenant databases
+ */
 class User extends Authenticatable
 {
     use HasFactory, Notifiable, HasApiTokens, HasRoles, SoftDeletes;
+
+    /**
+     * Get the database connection name for the model.
+     * Use central connection when there's no tenant context (for super admin).
+     */
+    public function getConnectionName()
+    {
+        // If no tenant context, use central database (for super admin)
+        if (!tenant()) {
+            return 'central';
+        }
+        
+        // Otherwise, use default connection (tenant database)
+        return parent::getConnectionName();
+    }
+
 
     /**
      * The attributes that are mass assignable.

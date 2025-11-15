@@ -19,7 +19,10 @@ return [
 
     'allowed_methods' => ['*'],
 
-    'allowed_origins' => [env('FRONTEND_URL', 'http://localhost:3000')],
+    // In production, restrict to specific frontend URL
+    'allowed_origins' => env('APP_ENV') === 'production' 
+        ? [env('FRONTEND_URL', 'http://localhost:3000')] 
+        : ['*'],
 
     'allowed_origins_patterns' => [],
 

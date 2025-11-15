@@ -42,7 +42,7 @@ class AreaController extends Controller
         return response()->json([
             'status'  => true,
             'message' => 'Area added successfully',
-            'employee'    => new AreaResource($areas), // ✅ No extra query
+            'area'    => new AreaResource($areas), // ✅ No extra query
         ], 201);
     }
 

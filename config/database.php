@@ -16,7 +16,7 @@ return [
     |
     */
 
-    'default' => env('DB_CONNECTION', 'sqlite'),
+    'default' => env('DB_CONNECTION', 'mysql'),
 
     /*
     |--------------------------------------------------------------------------
@@ -30,6 +30,22 @@ return [
     */
 
     'connections' => [
+
+        'central' => [
+            'driver' => env('CENTRAL_DB_DRIVER', 'mysql'),
+            'url' => env('CENTRAL_DB_URL'),
+            'database' => env('DB_DATABASE', env('CENTRAL_DB_DATABASE', 'central')),
+            'host' => env('DB_HOST', env('CENTRAL_DB_HOST', '127.0.0.1')),
+            'port' => env('DB_PORT', env('CENTRAL_DB_PORT', '3306')),
+            'username' => env('DB_USERNAME', env('CENTRAL_DB_USERNAME', 'root')),
+            'password' => env('DB_PASSWORD', env('CENTRAL_DB_PASSWORD', '')),
+            'charset' => env('DB_CHARSET', env('CENTRAL_DB_CHARSET', 'utf8mb4')),
+            'collation' => env('DB_COLLATION', env('CENTRAL_DB_COLLATION', 'utf8mb4_unicode_ci')),
+            'prefix' => '',
+            'prefix_indexes' => true,
+            'strict' => true,
+            'engine' => null,
+        ],
 
         'sqlite' => [
             'driver' => 'sqlite',
