@@ -36,6 +36,11 @@ if (!function_exists('attach_permission_middleware')) {
 
 Route::get('/', function(){
     return 'api is working! dont worry, just relax - Tenant: ' . tenant('id');
+    return response()->json([
+        'message' => 'Central API is working! This is the central application.',
+        'data' => tenant(),
+        'version' => '1.0.0',
+    ]);
 });
 
 // ============================================
@@ -224,7 +229,7 @@ Route::middleware(['auth:sanctum'])->group(function () {
     // Contacts
     Route::get('contacts', [ContactController::class, 'index'])->middleware('permission:view-customer');
     Route::get('contacts/{id}', [ContactController::class, 'show'])->middleware('permission:view-customer');
-    
+
     // Communication Settings
     Route::prefix('communication-settings')->group(function () {
         Route::get('/', [CommunicationSettingController::class, 'index'])->middleware('permission:view-setting');
