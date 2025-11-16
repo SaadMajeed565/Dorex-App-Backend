@@ -36,9 +36,7 @@ if (!function_exists('attach_permission_middleware')) {
 
 Route::get('/', function(){
     return response()->json([
-        'message' => 'Central API is working! This is the central application.',
-        'data' => tenant(),
-        'version' => '1.0.0',
+        'message' => "tenant('company_name') is working! This is the central application.",
     ]);
 });
 

@@ -19,8 +19,7 @@ Route::middleware([PreventAccessFromTenantDomains::class])->group(function () {
     // Central API root route
     Route::get('/', function(){
         return response()->json([
-            'message' => 'Central API is working! This is the central application.',
-            'version' => '1.0.0',
+            'message' => 'I think you missed something. Kindly contact us if you have any query.',
         ]);
     })->name('api.central');
 
@@ -42,11 +41,11 @@ Route::middleware([PreventAccessFromTenantDomains::class])->group(function () {
         Route::get('/{tenant}', [\App\Http\Controllers\TenantController::class, 'show'])->name('show');
         Route::put('/{tenant}', [\App\Http\Controllers\TenantController::class, 'update'])->name('update');
         Route::delete('/{tenant}', [\App\Http\Controllers\TenantController::class, 'destroy'])->name('destroy');
-        
+
         // Domain management
         Route::post('/{tenant}/domains', [\App\Http\Controllers\TenantController::class, 'addDomain'])->name('domains.add');
         Route::delete('/{tenant}/domains/{domain}', [\App\Http\Controllers\TenantController::class, 'removeDomain'])->name('domains.remove');
-        
+
         // Migration management
         Route::post('/{tenant}/migrate', [\App\Http\Controllers\TenantController::class, 'migrate'])->name('migrate');
     });
