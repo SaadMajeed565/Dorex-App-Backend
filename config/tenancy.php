@@ -29,6 +29,9 @@ return [
         // Production - Add your main domain here
         // 'yourdomain.com',
         // 'api.yourdomain.com',
+	'dorex.app',
+        'www.dorex.app',
+        'api.dorex.app',
     ],
 
     /**
