@@ -17,7 +17,8 @@ class UserResource extends BaseResource
             'phone' => $this->phone,
             'alternative_phone' => $this->alternative_phone,
             'profile_photo' => $this->profile_photo ? asset('storage/'.$this->profile_photo) : null,
-            'area' => $this->area,
+            'area' => $this->area_name ?? $this->area, // Return area name if available, otherwise ID
+            'area_id' => $this->area, // Keep area_id for reference
             'address' => $this->address,
             'status' => $this->status,
             'role' => $this->current_role,

@@ -18,8 +18,8 @@ class CustomerController extends Controller
      */
     public function index()
     {
-        // Example: return all customers with user relation
-        $customers = Customer::get();
+        // Example: return all customers with user relation and area
+        $customers = Customer::with(['user.areaRelation'])->get();
 
         return response()->json([
             'status'    => true,
@@ -61,9 +61,10 @@ class CustomerController extends Controller
     /**
      * Display the specified resource.
      */
-    public function show(Customer $customer)
+    public function show($id)
     {
-        $customer->load('user'); // eager-load user
+        $customer = Customer::findOrFail($id);
+        $customer->load(['user.areaRelation']); // eager-load user and area
 
         return response()->json([
             'status'  => true,
@@ -81,8 +82,9 @@ class CustomerController extends Controller
     //     //
     // }
 
-    public function update(UpdateRequest $request, Customer $customer, UserService $userService): JsonResponse
+    public function update(UpdateRequest $request, $id, UserService $userService): JsonResponse
     {
+        $customer = Customer::findOrFail($id);
         $validated = $request->validated();
 
         $customer = DB::transaction(function () use ($customer, $validated, $request, $userService) {
@@ -112,8 +114,9 @@ class CustomerController extends Controller
     /**
      * Remove the specified resource from storage.
      */
-    public function destroy(Customer $customer): JsonResponse
+    public function destroy($id): JsonResponse
     {
+        $customer = Customer::findOrFail($id);
         DB::transaction(function () use ($customer) {
             // Soft delete the associated user
             $customer->user->delete();
@@ -131,8 +134,9 @@ class CustomerController extends Controller
     /**
      * Get customer balance and financial summary.
      */
-    public function balance(Customer $customer): JsonResponse
+    public function balance($id): JsonResponse
     {
+        $customer = Customer::findOrFail($id);
         $customer->load(['payments', 'subscriptions.package']);
 
         $totalPayments = $customer->payments()->sum('amount');
@@ -161,8 +165,9 @@ class CustomerController extends Controller
     /**
      * Get customer payment history.
      */
-    public function paymentHistory(Customer $customer, Request $request): JsonResponse
+    public function paymentHistory($id, Request $request): JsonResponse
     {
+        $customer = Customer::findOrFail($id);
         $payments = $customer->payments()
             ->with(['employee.user', 'subscription'])
             ->latest()
@@ -177,8 +182,9 @@ class CustomerController extends Controller
     /**
      * Get customer subscription history.
      */
-    public function subscriptionHistory(Customer $customer, Request $request): JsonResponse
+    public function subscriptionHistory($id, Request $request): JsonResponse
     {
+        $customer = Customer::findOrFail($id);
         $subscriptions = $customer->subscriptions()
             ->with(['package', 'supervisor', 'payments'])
             ->latest()

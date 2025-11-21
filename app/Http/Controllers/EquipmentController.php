@@ -45,8 +45,9 @@ class EquipmentController extends Controller
     /**
      * Display the specified equipment.
      */
-    public function show(Equipment $equipment): JsonResponse
+    public function show($id): JsonResponse
     {
+        $equipment = Equipment::findOrFail($id);
         return response()->json([
             'status'    => true,
             'message'   => 'Equipment found successfully',
@@ -57,8 +58,9 @@ class EquipmentController extends Controller
     /**
      * Update the specified equipment in storage.
      */
-    public function update(EquipmentRequest $request, Equipment $equipment, EquipmentService $equipmentService): JsonResponse
+    public function update(EquipmentRequest $request, $id, EquipmentService $equipmentService): JsonResponse
     {
+        $equipment = Equipment::findOrFail($id);
         $validated = $request->validated();
 
         DB::transaction(function () use ($equipment, $validated, $request, $equipmentService) {
@@ -75,8 +77,9 @@ class EquipmentController extends Controller
     /**
      * Remove the specified equipment from storage.
      */
-    public function destroy(Equipment $equipment): JsonResponse
+    public function destroy($id): JsonResponse
     {
+        $equipment = Equipment::findOrFail($id);
         DB::transaction(function () use ($equipment) {
             $equipment->delete();
         });

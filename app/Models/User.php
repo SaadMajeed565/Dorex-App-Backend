@@ -111,5 +111,28 @@ class User extends Authenticatable
         return $this->hasOne(Customer::class)->withTrashed();
     }
 
+    public function areaRelation()
+    {
+        return $this->belongsTo(Area::class, 'area');
+    }
+
+    /**
+     * Get the area name from the area ID
+     */
+    public function getAreaNameAttribute()
+    {
+        if (!$this->area) {
+            return null;
+        }
+        
+        // If area is already loaded, use it
+        if ($this->relationLoaded('areaRelation')) {
+            return $this->areaRelation?->name;
+        }
+        
+        // Otherwise, fetch it
+        $area = Area::find($this->area);
+        return $area?->name;
+    }
 
 }

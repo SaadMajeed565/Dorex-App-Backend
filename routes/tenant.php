@@ -240,6 +240,12 @@ Route::middleware(['auth:sanctum'])->group(function () {
 
     // Dashboard Overview
     Route::get('dashboard/overview', [DashboardController::class, 'overview'])->middleware('permission:view-dashboard');
+
+    // Excel Import
+    Route::prefix('import')->group(function () {
+        Route::post('excel', [\App\Http\Controllers\ExcelImportController::class, 'import'])->middleware('permission:create-customer|create-employee|create-package|create-area|create-subscription|create-payment|create-complaint|create-task');
+        Route::get('template', [\App\Http\Controllers\ExcelImportController::class, 'getTemplate'])->middleware('permission:view-customer|view-employee|view-package|view-area|view-subscription|view-payment|view-complaint|view-task');
+    });
 });
 
 // WhatsApp Webhooks (public routes, but should be secured with tokens)

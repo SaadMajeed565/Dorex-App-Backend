@@ -52,8 +52,9 @@ class CommunicationTemplateController extends Controller
     /**
      * Update an existing template.
      */
-    public function update(UpdateRequest $request, CommunicationTemplate $communicationTemplate): JsonResponse
+    public function update(UpdateRequest $request, $id): JsonResponse
     {
+        $communicationTemplate = CommunicationTemplate::findOrFail($id);
         $payload = $request->validatedPayload($communicationTemplate);
 
         $communicationTemplate->fill($payload);
@@ -69,8 +70,9 @@ class CommunicationTemplateController extends Controller
     /**
      * Remove a template from storage.
      */
-    public function destroy(CommunicationTemplate $communicationTemplate): JsonResponse
+    public function destroy($id): JsonResponse
     {
+        $communicationTemplate = CommunicationTemplate::findOrFail($id);
         $isInUse = Communication::where('template_id', $communicationTemplate->id)->exists();
 
         if ($isInUse) {

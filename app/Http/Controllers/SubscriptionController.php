@@ -49,8 +49,9 @@ class SubscriptionController extends Controller
     /**
      * Display the specified subscription.
      */
-    public function show(Subscription $subscription): JsonResponse
+    public function show($id): JsonResponse
     {
+        $subscription = Subscription::findOrFail($id);
         $subscription->load(['customer', 'package', 'supervisor']);
 
         return response()->json([
@@ -62,8 +63,9 @@ class SubscriptionController extends Controller
     /**
      * Update the specified subscription in storage.
      */
-    public function update(SubscriptionRequest $request, Subscription $subscription): JsonResponse
+    public function update(SubscriptionRequest $request, $id): JsonResponse
     {
+        $subscription = Subscription::findOrFail($id);
         $subscription = $this->subscriptionService->update($subscription, $request->validated());
 
         return response()->json([
@@ -76,8 +78,9 @@ class SubscriptionController extends Controller
     /**
      * Remove the specified subscription from storage (soft delete).
      */
-    public function destroy(Subscription $subscription): JsonResponse
+    public function destroy($id): JsonResponse
     {
+        $subscription = Subscription::findOrFail($id);
         $subscription->delete();
 
         return response()->json([
@@ -89,8 +92,9 @@ class SubscriptionController extends Controller
     /**
      * Activate a subscription.
      */
-    public function activate(Subscription $subscription): JsonResponse
+    public function activate($id): JsonResponse
     {
+        $subscription = Subscription::findOrFail($id);
         $subscription = $this->subscriptionService->activate($subscription);
 
         return response()->json([
@@ -103,8 +107,9 @@ class SubscriptionController extends Controller
     /**
      * Suspend a subscription.
      */
-    public function suspend(Subscription $subscription): JsonResponse
+    public function suspend($id): JsonResponse
     {
+        $subscription = Subscription::findOrFail($id);
         $subscription = $this->subscriptionService->suspend($subscription);
 
         return response()->json([
@@ -117,8 +122,9 @@ class SubscriptionController extends Controller
     /**
      * Pause a subscription.
      */
-    public function pause(Subscription $subscription): JsonResponse
+    public function pause($id): JsonResponse
     {
+        $subscription = Subscription::findOrFail($id);
         $subscription = $this->subscriptionService->pause($subscription);
 
         return response()->json([
@@ -131,8 +137,9 @@ class SubscriptionController extends Controller
     /**
      * Cancel a subscription.
      */
-    public function cancel(Subscription $subscription): JsonResponse
+    public function cancel($id): JsonResponse
     {
+        $subscription = Subscription::findOrFail($id);
         $subscription = $this->subscriptionService->cancel($subscription);
 
         return response()->json([
@@ -145,8 +152,9 @@ class SubscriptionController extends Controller
     /**
      * Renew a subscription.
      */
-    public function renew(Subscription $subscription): JsonResponse
+    public function renew($id): JsonResponse
     {
+        $subscription = Subscription::findOrFail($id);
         $endDate = request()->input('end_date');
         $subscription = $this->subscriptionService->renew($subscription, $endDate);
 

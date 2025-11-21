@@ -53,8 +53,9 @@ class PaymentController extends Controller
     /**
      * Display the specified payment.
      */
-    public function show(Payment $payment): JsonResponse
+    public function show($id): JsonResponse
     {
+        $payment = Payment::findOrFail($id);
         $payment->load(['customer', 'employee', 'subscription']);
 
         return response()->json([
@@ -67,8 +68,9 @@ class PaymentController extends Controller
     /**
      * Update the specified payment.
      */
-    public function update(PaymentRequest $request, Payment $payment): JsonResponse
+    public function update(PaymentRequest $request, $id): JsonResponse
     {
+        $payment = Payment::findOrFail($id);
         $validated = $request->validated();
 
         $payment = DB::transaction(function () use ($payment, $validated) {
@@ -85,8 +87,9 @@ class PaymentController extends Controller
     /**
      * Soft delete the specified payment.
      */
-    public function destroy(Payment $payment): JsonResponse
+    public function destroy($id): JsonResponse
     {
+        $payment = Payment::findOrFail($id);
         DB::transaction(function () use ($payment) {
             $payment->delete();
         });

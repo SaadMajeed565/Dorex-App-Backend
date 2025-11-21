@@ -29,6 +29,7 @@ class UserService
             'area'              => $data['area'] ?? null,
             'address'           => $data['address'] ?? null,
             'current_role'      => $data['designation'] ?? $data['role'] ?? null,
+            'status'            => $data['status'] ?? 'active',
         ]);
     }
 
@@ -58,6 +59,7 @@ class UserService
         $user->area = $data['area'] ?? $user->area;
         $user->address = $data['address'] ?? $user->address;
         $user->current_role = $data['designation'] ?? $data['role'] ?? $user->current_role;
+        $user->status = $data['status'] ?? $user->status;
 
         // Update password only if provided
         if (!empty($data['password'])) {

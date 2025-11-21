@@ -17,8 +17,8 @@ class EmployeeController extends Controller
      */
     public function index()
     {
-        // Example: return all employees with user relation
-        $employees = Employee::with(['user.roles'])->get();
+        // Example: return all employees with user relation and area
+        $employees = Employee::with(['user.roles', 'user.areaRelation'])->get();
 
         return response()->json([
             'status'    => true,
@@ -60,9 +60,10 @@ class EmployeeController extends Controller
     /**
      * Display the specified resource.
      */
-    public function show(Employee $employee)
+    public function show($id)
     {
-        $employee->load(['user.roles']); // eager-load user
+        $employee = Employee::findOrFail($id);
+        $employee->load(['user.roles', 'user.areaRelation']); // eager-load user, roles, and area
 
         return response()->json([
             'status'  => true,
@@ -75,8 +76,9 @@ class EmployeeController extends Controller
     /**
      * Update the specified resource in storage.
      */
-    public function update(UpdateRequest $request, Employee $employee, UserService $userService): JsonResponse
+    public function update(UpdateRequest $request, $id, UserService $userService): JsonResponse
     {
+        $employee = Employee::findOrFail($id);
         $validated = $request->validated();
 
         $employee = DB::transaction(function () use ($employee, $validated, $request, $userService) {
@@ -108,8 +110,9 @@ class EmployeeController extends Controller
     /**
      * Remove the specified resource from storage.
      */
-    public function destroy(Employee $employee)
+    public function destroy($id)
     {
+        $employee = Employee::findOrFail($id);
         DB::transaction(function () use ($employee) {
             // Soft-delete the related user
             if ($employee->user) {

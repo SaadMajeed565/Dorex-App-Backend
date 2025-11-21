@@ -70,8 +70,9 @@ class TaskController extends Controller
     /**
      * Display the specified task.
      */
-    public function show(Task $task): JsonResponse
+    public function show($id): JsonResponse
     {
+        $task = Task::findOrFail($id);
         $task->load(['assignedEmployee.user', 'creator', 'customer.user', 'subscription']);
 
         return response()->json([
@@ -83,8 +84,9 @@ class TaskController extends Controller
     /**
      * Update the specified task.
      */
-    public function update(TaskRequest $request, Task $task): JsonResponse
+    public function update(TaskRequest $request, $id): JsonResponse
     {
+        $task = Task::findOrFail($id);
         $task = $this->taskService->update($task, $request->validated());
 
         return response()->json([
@@ -97,8 +99,9 @@ class TaskController extends Controller
     /**
      * Remove the specified task (soft delete).
      */
-    public function destroy(Task $task): JsonResponse
+    public function destroy($id): JsonResponse
     {
+        $task = Task::findOrFail($id);
         $this->taskService->delete($task);
 
         return response()->json([
@@ -110,8 +113,9 @@ class TaskController extends Controller
     /**
      * Mark task as in progress.
      */
-    public function start(Task $task): JsonResponse
+    public function start($id): JsonResponse
     {
+        $task = Task::findOrFail($id);
         $task = $this->taskService->markAsInProgress($task);
 
         return response()->json([
@@ -124,8 +128,9 @@ class TaskController extends Controller
     /**
      * Mark task as completed.
      */
-    public function complete(Task $task): JsonResponse
+    public function complete($id): JsonResponse
     {
+        $task = Task::findOrFail($id);
         $task = $this->taskService->markAsCompleted($task);
 
         return response()->json([

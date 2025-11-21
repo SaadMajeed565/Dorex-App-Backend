@@ -106,7 +106,7 @@ class DashboardController extends Controller
             ])
             ->values();
 
-        $recentSubscriptions = Subscription::with(['customer:id,name', 'package:id,name'])
+        $recentSubscriptions = Subscription::with(['customer.user:id,name', 'package:id,name'])
             ->latest()
             ->limit(5)
             ->get()
@@ -119,7 +119,7 @@ class DashboardController extends Controller
                     'id' => $subscription->id,
                     'customer' => [
                         'id' => $subscription->customer?->id,
-                        'name' => $subscription->customer?->name,
+                        'name' => $subscription->customer?->user?->name,
                     ],
                     'package' => [
                         'name' => $packageName,
@@ -147,7 +147,7 @@ class DashboardController extends Controller
             ])
             ->values();
 
-        $recentPayments = Payment::with('customer:id,name')
+        $recentPayments = Payment::with('customer.user:id,name')
             ->latest()
             ->limit(5)
             ->get(['id', 'customer_id', 'amount', 'created_at'])
@@ -158,7 +158,7 @@ class DashboardController extends Controller
                     'id' => $payment->id,
                     'customer' => [
                         'id' => $payment->customer?->id,
-                        'name' => $payment->customer?->name,
+                        'name' => $payment->customer?->user?->name,
                     ],
                     'amount' => $amount,
                     'amountCents' => (int) round($amount * 100),
@@ -192,7 +192,7 @@ class DashboardController extends Controller
             ]);
         })->values();
 
-        $recentComplaints = Complaint::with('customer:id,name')
+        $recentComplaints = Complaint::with('customer.user:id,name')
             ->latest()
             ->limit(5)
             ->get(['id', 'customer_id', 'subject', 'status', 'created_at'])
@@ -203,7 +203,7 @@ class DashboardController extends Controller
                 'created_at' => $complaint->created_at,
                 'customer' => [
                     'id' => $complaint->customer?->id,
-                    'name' => $complaint->customer?->name,
+                    'name' => $complaint->customer?->user?->name,
                 ],
             ])
             ->values();

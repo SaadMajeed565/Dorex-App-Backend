@@ -54,8 +54,9 @@ class RoleController extends Controller
     /**
      * Display the specified role.
      */
-    public function show(Role $role): JsonResponse
+    public function show($id): JsonResponse
     {
+        $role = Role::findOrFail($id);
         $role->load('permissions');
 
         return response()->json([
@@ -68,8 +69,9 @@ class RoleController extends Controller
     /**
      * Update the specified role.
      */
-    public function update(RoleRequest $request, Role $role): JsonResponse
+    public function update(RoleRequest $request, $id): JsonResponse
     {
+        $role = Role::findOrFail($id);
         $validated = $request->validated();
 
         $role = DB::transaction(function () use ($role, $validated) {
@@ -86,8 +88,9 @@ class RoleController extends Controller
     /**
      * Remove the specified role from storage.
      */
-    public function destroy(Role $role): JsonResponse
+    public function destroy($id): JsonResponse
     {
+        $role = Role::findOrFail($id);
         DB::transaction(function () use ($role) {
             $this->roleService->delete($role);
         });

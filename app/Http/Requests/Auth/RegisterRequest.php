@@ -17,24 +17,49 @@ class RegisterRequest extends FormRequest
 
     public function rules(): array
     {
-        // Get the route parameter, whether it's 'customer' or 'employee'
-        $userModel = $this->route('customer') ?? $this->route('employee');
-        // Get the user ID to ignore in unique validation
-        $userId = $userModel?->user_id ?? $userModel?->id ?? null;
+        // Try to detect the currently edited model (customer or employee)
+        $customerParam = $this->route('customer');
+        $employeeParam = $this->route('employee');
+
+        $userId = null;
+
+        // If the route has a customer parameter
+        if (!is_null($customerParam)) {
+            if (is_object($customerParam)) {
+                // When route model binding is used
+                $userId = $customerParam->user_id ?? $customerParam->id ?? null;
+            } else {
+                // When only the ID is passed (no route model binding)
+                $userId = \App\Models\Customer::whereKey($customerParam)->value('user_id');
+            }
+        }
+
+        // If the route has an employee parameter (and no customer)
+        if (is_null($userId) && !is_null($employeeParam)) {
+            if (is_object($employeeParam)) {
+                // When route model binding is used
+                $userId = $employeeParam->user_id ?? $employeeParam->id ?? null;
+            } else {
+                // When only the ID is passed (no route model binding)
+                $userId = \App\Models\Employee::whereKey($employeeParam)->value('user_id');
+            }
+        }
 
         return [
-            'name' => ['required', 'string', 'max:255'],
-            'email' => ['required_without:login_id', 'nullable', 'string', 'email', 'max:255', Rule::unique('users', 'email')->ignore($userId)],
-            'login_id' => ['required_without:email', 'nullable', 'string', Rule::unique('users', 'login_id')->ignore($userId)],
+            'name' => ['sometimes', 'string', 'max:255'],
+            'email' => ['nullable', 'string', 'email', 'max:255', Rule::unique('users', 'email')->ignore($userId)],
+            'login_id' => ['nullable', 'string', Rule::unique('users', 'login_id')->ignore($userId)],
             'password' => $userId
                 ? ['nullable', 'confirmed', Rules\Password::defaults()] // update
                 : ['required', 'confirmed', Rules\Password::defaults()],  // create
-            'nic' => ['required', 'string', Rule::unique('users', 'nic')->ignore($userId)],
-            'phone' => ['required', 'string', 'max:20'],
+            'nic' => ['sometimes', 'string', Rule::unique('users', 'nic')->ignore($userId)],
+            'phone' => ['sometimes', 'string', 'max:20'],
             'alternative_phone' => ['nullable', 'string', 'max:20'],
             'profile_photo' => ['nullable', 'image', 'mimes:jpeg,png,jpg,gif', 'max:2048'],
             'area' => ['nullable', 'string', 'max:255'],
             'address' => ['nullable', 'string', 'max:255'],
+            // User status: active | inactive | suspended
+            'status' => ['sometimes', 'string', Rule::in(['active', 'inactive', 'suspended'])],
         ];
     }
 

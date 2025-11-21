@@ -25,8 +25,12 @@ class AreaRequest extends FormRequest
     {
         return [
             'name' => ['required', 'string', 'max:255'],
+            'code' => ['nullable', 'string', 'max:255'],
             'parent_area_id' => ['nullable', 'integer', 'max:255'],
             'coverage_map' => ['nullable', 'string', 'max:255'],
+            'status' => ['nullable', 'string', 'in:Active,Maintenance,Planned'],
+            'infrastructure' => ['nullable', 'string', 'in:Fiber Optic,Wireless,Copper'],
+            'manager' => ['nullable', 'string', 'max:255'],
         ];
     }
 

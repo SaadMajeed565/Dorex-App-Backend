@@ -40,8 +40,9 @@ class PackageController extends Controller
         /**
      * Display the specified resource.
      */
-    public function show(Package $package)
+    public function show($id)
     {
+        $package = Package::findOrFail($id);
         return response()->json([
             'status'  => true,
             'message' => 'Employee found successfully',
@@ -53,8 +54,9 @@ class PackageController extends Controller
     /**
      * Update the specified resource in storage.
      */
-    public function update(PackageRequest $request, Package $package, PackageService $packageService): JsonResponse
+    public function update(PackageRequest $request, $id, PackageService $packageService): JsonResponse
     {
+        $package = Package::findOrFail($id);
         $validated = $request->validated();
 
         $package = DB::transaction(function () use ($package, $validated, $request, $packageService) {
@@ -71,8 +73,9 @@ class PackageController extends Controller
         ]);
     }
 
-    public function destroy(Package $package)
+    public function destroy($id)
     {
+        $package = Package::findOrFail($id);
         DB::transaction(function () use ($package) {
 
             $package->delete();

@@ -202,8 +202,9 @@ class CommunicationController extends Controller
     /**
      * Display the specified resource.
      */
-    public function show(Communication $communication): JsonResponse
+    public function show($id): JsonResponse
     {
+        $communication = Communication::findOrFail($id);
         $communication->load(['creator', 'template', 'recipients' => function ($query) {
             $query->with('recipient.user');
         }]);
@@ -217,8 +218,9 @@ class CommunicationController extends Controller
     /**
      * Update the specified resource in storage.
      */
-    public function update(UpdateRequest $request, Communication $communication): JsonResponse
+    public function update(UpdateRequest $request, $id): JsonResponse
     {
+        $communication = Communication::findOrFail($id);
         // Don't allow updates if already sent
         if ($communication->status === 'Sent') {
             return response()->json([
@@ -337,8 +339,9 @@ class CommunicationController extends Controller
     /**
      * Remove the specified resource from storage.
      */
-    public function destroy(Communication $communication): JsonResponse
+    public function destroy($id): JsonResponse
     {
+        $communication = Communication::findOrFail($id);
         // Don't allow deletion if already sent
         if ($communication->status === 'Sent') {
             return response()->json([
@@ -358,8 +361,9 @@ class CommunicationController extends Controller
     /**
      * Send a scheduled or draft communication.
      */
-    public function send(Communication $communication): JsonResponse
+    public function send($id): JsonResponse
     {
+        $communication = Communication::findOrFail($id);
         if (!$communication->canBeSent()) {
             return response()->json([
                 'status' => false,

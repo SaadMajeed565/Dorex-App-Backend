@@ -54,8 +54,9 @@ class ComplaintController extends Controller
     /**
      * Display the specified complaint.
      */
-    public function show(Complaint $complaint): JsonResponse
+    public function show($id): JsonResponse
     {
+        $complaint = Complaint::findOrFail($id);
         $complaint->load(['customer.user', 'assignedEmployee.user']);
 
         return response()->json([
@@ -68,8 +69,9 @@ class ComplaintController extends Controller
     /**
      * Update the specified complaint.
      */
-    public function update(ComplaintRequest $request, Complaint $complaint): JsonResponse
+    public function update(ComplaintRequest $request, $id): JsonResponse
     {
+        $complaint = Complaint::findOrFail($id);
         $validated = $request->validated();
 
         $complaint = DB::transaction(function () use ($complaint, $validated) {
@@ -86,8 +88,9 @@ class ComplaintController extends Controller
     /**
      * Remove the specified complaint from storage.
      */
-    public function destroy(Complaint $complaint): JsonResponse
+    public function destroy($id): JsonResponse
     {
+        $complaint = Complaint::findOrFail($id);
         DB::transaction(function () use ($complaint) {
             $this->complaintService->delete($complaint);
         });

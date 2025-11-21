@@ -73,16 +73,18 @@ class TenantController extends Controller
     /**
      * Display the specified tenant.
      */
-    public function show(Tenant $tenant): JsonResponse
+    public function show($id): JsonResponse
     {
+        $tenant = Tenant::findOrFail($id);
         return response()->json($tenant->load('domains'));
     }
 
     /**
      * Update the specified tenant.
      */
-    public function update(Request $request, Tenant $tenant): JsonResponse
+    public function update(Request $request, $id): JsonResponse
     {
+        $tenant = Tenant::findOrFail($id);
         $validated = $request->validate([
             'domain' => 'sometimes|string|unique:domains,domain,' . $tenant->id . ',tenant_id',
             // Company Info
@@ -134,8 +136,9 @@ class TenantController extends Controller
     /**
      * Remove the specified tenant.
      */
-    public function destroy(Tenant $tenant): JsonResponse
+    public function destroy($id): JsonResponse
     {
+        $tenant = Tenant::findOrFail($id);
         $tenant->delete();
 
         return response()->json([
@@ -146,8 +149,9 @@ class TenantController extends Controller
     /**
      * Add a domain to a tenant.
      */
-    public function addDomain(Request $request, Tenant $tenant): JsonResponse
+    public function addDomain(Request $request, $id): JsonResponse
     {
+        $tenant = Tenant::findOrFail($id);
         $validated = $request->validate([
             'domain' => 'required|string|unique:domains,domain',
         ]);
@@ -163,8 +167,10 @@ class TenantController extends Controller
     /**
      * Remove a domain from a tenant.
      */
-    public function removeDomain(Tenant $tenant, Domain $domain): JsonResponse
+    public function removeDomain($id, $domainId): JsonResponse
     {
+        $tenant = Tenant::findOrFail($id);
+        $domain = Domain::findOrFail($domainId);
         if ($domain->tenant_id !== $tenant->id) {
             return response()->json(['message' => 'Domain does not belong to this tenant'], 403);
         }
@@ -179,8 +185,9 @@ class TenantController extends Controller
      * 
      * SECURITY: Protected by route middleware - only super-admin or users with manage-tenants permission
      */
-    public function migrate(Tenant $tenant): JsonResponse
+    public function migrate($id): JsonResponse
     {
+        $tenant = Tenant::findOrFail($id);
         // Additional authorization check (defense in depth)
         $user = auth()->user();
         if (!$user->hasRole('super-admin') && !$user->hasPermissionTo('manage-tenants')) {

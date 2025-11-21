@@ -15,8 +15,12 @@ class Area extends Model
 {
     protected $fillable = [
         'name',
+        'code',
         'parent_area_id',
         'coverage_map',
+        'status',
+        'infrastructure',
+        'manager',
     ];
 
     protected $casts = [

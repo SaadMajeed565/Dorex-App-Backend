@@ -18,7 +18,9 @@ class AreaController extends Controller
      */
     public function index()
     {
-        $areas = Area::with('parent', 'children', 'customers')->get();
+        $areas = Area::with('parent', 'children')
+            ->withCount('customers')
+            ->get();
 
         return response()->json([
             'status'    => true,
@@ -49,9 +51,11 @@ class AreaController extends Controller
     /**
      * Display the specified resource.
      */
-    public function show(Area $area)
+    public function show($id)
     {
-        $area->load('parent', 'children'); // eager-load user
+        $area = Area::with('parent', 'children')
+            ->withCount('customers')
+            ->findOrFail($id);
 
         return response()->json([
             'status'  => true,
@@ -63,27 +67,29 @@ class AreaController extends Controller
     /**
      * Update the specified resource in storage.
      */
-    public function update(AreaRequest $request, Area $area, AreaService $areaService)
+    public function update(AreaRequest $request, $id, AreaService $areaService)
     {
+        $area = Area::findOrFail($id);
         $validated = $request->validated();
 
-        $areas = DB::transaction(function () use ($area, $validated, $areaService) {
-            $areas = $areaService->update($area, $validated);
-            return $areas;
+        $updatedArea = DB::transaction(function () use ($area, $validated, $areaService) {
+            return $areaService->update($area, $validated);
         });
 
         return response()->json([
             'status'  => true,
             'message' => 'Area updated successfully',
-            'employee'    => new AreaResource($areas), // ✅ No extra query
-        ], 201);
+            'area'    => new AreaResource($updatedArea),
+        ], 200);
     }
 
     /**
      * Remove the specified resource from storage.
      */
-    public function destroy(Area $area)
+    public function destroy($id)
     {
+        $area = Area::findOrFail($id);
+        
         DB::transaction(function () use ($area) {
             $this->deleteAreaRecursively($area);
         });
