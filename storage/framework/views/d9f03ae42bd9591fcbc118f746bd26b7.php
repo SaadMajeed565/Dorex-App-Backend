@@ -1,1 +1,0 @@
-laravel-exceptions-renderer::components.navigation<?php /**PATH D:\Dorex-App\Dorex-App\TenantBackend\storage\framework\views/be0d0186b77be684b3ecfcb4c03ede36.blade.php ENDPATH**/ ?>
