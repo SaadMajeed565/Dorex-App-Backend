@@ -159,6 +159,7 @@ class ImportService
                         'email' => $customerEmail,
                         'login_id' => $customerLoginId ?? $customerEmail,
                         'password' => Hash::make('password123'),
+                        'nic' => $row['customer_nic'] ?? $row['nic'] ?? null,
                         'current_role' => 'customer',
                         'status' => 'active',
                     ]);
@@ -216,6 +217,7 @@ class ImportService
                             'email' => $supervisorEmail,
                             'login_id' => $supervisorEmail,
                             'password' => Hash::make('password123'),
+                            'nic' => $row['supervisor_nic'] ?? $row['nic'] ?? null,
                             'current_role' => 'employee',
                             'status' => 'active',
                         ]);
@@ -296,6 +298,7 @@ class ImportService
                         'email' => $customerEmail,
                         'login_id' => $customerLoginId ?? $customerEmail,
                         'password' => Hash::make('password123'),
+                        'nic' => $row['customer_nic'] ?? $row['nic'] ?? null,
                         'current_role' => 'customer',
                         'status' => 'active',
                     ]);
@@ -327,6 +330,7 @@ class ImportService
                             'email' => $employeeEmail,
                             'login_id' => $employeeEmail,
                             'password' => Hash::make('password123'),
+                            'nic' => $row['employee_nic'] ?? $row['collector_nic'] ?? $row['nic'] ?? null,
                             'current_role' => 'employee',
                             'status' => 'active',
                         ]);
