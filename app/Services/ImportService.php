@@ -185,9 +185,16 @@ class ImportService
                     continue;
                 }
 
+                $packageCompanyName = trim($row['package_company_name'] ?? $row['company_name'] ?? '');
+                if (empty($packageCompanyName)) {
+                    $errors[] = "Row {$rowNumber}: Package company name is required";
+                    continue;
+                }
+
                 $package = Package::firstOrCreate(
                     ['name' => trim($packageName)],
                     [
+                        'company_name' => $packageCompanyName,
                         'name' => trim($packageName),
                         'description' => $row['package_description'] ?? null,
                         'speed' => $row['package_speed'] ?? null,
@@ -446,10 +453,16 @@ class ImportService
                     continue;
                 }
 
+                $companyName = trim($row['company_name'] ?? '');
+                if (empty($companyName)) {
+                    $errors[] = "Row {$rowNumber}: Company name is required";
+                    continue;
+                }
+
                 $package = Package::updateOrCreate(
                     ['name' => trim($packageName)],
                     [
-                        'company_name' => $row['company_name'] ?? null,
+                        'company_name' => $companyName,
                         'name' => trim($packageName),
                         'description' => $row['description'] ?? null,
                         'speed' => $row['speed'] ?? null,
@@ -705,7 +718,7 @@ class ImportService
                 'address', 'area', 'fee_amount', 'payment_date', 'panel_id', 'panel_password', 'status'
             ],
             'subscriptions' => [
-                'customer_email', 'customer_login_id', 'package_name', 'package_description',
+                'customer_email', 'customer_login_id', 'package_company_name', 'package_name', 'package_description',
                 'package_speed', 'package_purchase_price', 'package_sale_price',
                 'supervisor_email', 'start_date', 'end_date', 'status'
             ],
@@ -772,6 +785,7 @@ class ImportService
                 [
                     'john.doe@example.com',
                     'john.doe',
+                    'ISP Company',
                     'Premium Internet',
                     'High-speed internet package',
                     '50 Mbps',
@@ -785,6 +799,7 @@ class ImportService
                 [
                     'jane.smith@example.com',
                     'jane.smith',
+                    'ISP Company',
                     'Basic Internet',
                     'Standard internet package',
                     '25 Mbps',
