@@ -69,6 +69,49 @@ class ExcelImportController extends Controller
     }
 
     /**
+     * Validate and preview file without importing
+     * 
+     * @param Request $request
+     * @return JsonResponse
+     */
+    public function validate(Request $request): JsonResponse
+    {
+        $request->validate([
+            'file' => 'required|file|mimes:xlsx,xls,csv|max:10240', // 10MB max
+            'module' => 'required|string|in:customers,subscriptions,payments,areas,packages,employees',
+        ]);
+
+        $file = $request->file('file');
+        $module = $request->input('module');
+
+        try {
+            $result = $this->importService->validateAndPreview($file, $module);
+
+            return response()->json([
+                'status' => true,
+                'data' => $result,
+            ], 200);
+
+        } catch (\Exception $e) {
+            Log::error("Validation failed for module {$module}: " . $e->getMessage(), [
+                'exception' => $e,
+                'trace' => $e->getTraceAsString(),
+            ]);
+
+            return response()->json([
+                'status' => false,
+                'message' => 'Validation failed: ' . $e->getMessage(),
+                'data' => [
+                    'valid' => false,
+                    'errors' => ['Failed to read file: ' . $e->getMessage()],
+                    'preview' => [],
+                    'rowErrors' => [],
+                ],
+            ], 422);
+        }
+    }
+
+    /**
      * Get template file for download
      * 
      * @param Request $request

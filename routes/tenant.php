@@ -243,6 +243,7 @@ Route::middleware(['auth:sanctum'])->group(function () {
 
     // Excel Import
     Route::prefix('import')->group(function () {
+        Route::post('validate', [\App\Http\Controllers\ExcelImportController::class, 'validate'])->middleware('permission:view-customer|view-employee|view-package|view-area|view-subscription|view-payment|view-complaint|view-task');
         Route::post('excel', [\App\Http\Controllers\ExcelImportController::class, 'import'])->middleware('permission:create-customer|create-employee|create-package|create-area|create-subscription|create-payment|create-complaint|create-task');
         Route::get('template', [\App\Http\Controllers\ExcelImportController::class, 'getTemplate'])->middleware('permission:view-customer|view-employee|view-package|view-area|view-subscription|view-payment|view-complaint|view-task');
     });

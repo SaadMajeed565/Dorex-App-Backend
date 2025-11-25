@@ -89,12 +89,19 @@ class ImportService
                     }
                 } else {
                     // Create new user
+                    // Generate unique NIC if not provided (required field)
+                    $nic = $row['nic'] ?? null;
+                    if (empty($nic)) {
+                        // Generate a short unique NIC (max 15 chars)
+                        $nic = $this->generateTempNic($email ?? $loginId);
+                    }
+                    
                     $user = User::create([
                         'name' => $row['name'] ?? 'Customer',
                         'email' => $email,
                         'login_id' => $loginId,
                         'password' => Hash::make($row['password'] ?? 'password123'),
-                        'nic' => $row['nic'] ?? null,
+                        'nic' => $nic,
                         'phone' => $row['phone'] ?? null,
                         'alternative_phone' => $row['alternative_phone'] ?? null,
                         'address' => $row['address'] ?? null,
@@ -154,16 +161,23 @@ class ImportService
 
                 if (!$user) {
                     // Create new user and customer if not found
+                    // Generate unique NIC if not provided (required field)
+                    $nic = $row['customer_nic'] ?? $row['nic'] ?? null;
+                    if (empty($nic)) {
+                        // Generate a short unique NIC (max 15 chars)
+                        $nic = $this->generateTempNic($customerEmail ?? $customerLoginId);
+                    }
+                    
                     $user = User::create([
                         'name' => $row['customer_name'] ?? $customerEmail ?? $customerLoginId,
                         'email' => $customerEmail,
                         'login_id' => $customerLoginId ?? $customerEmail,
                         'password' => Hash::make('password123'),
-                        'nic' => $row['customer_nic'] ?? $row['nic'] ?? null,
+                        'nic' => $nic,
+                        'phone' => $row['customer_phone'] ?? $row['phone'] ?? '',
                         'current_role' => 'customer',
                         'status' => 'active',
                     ]);
-                    $user->assignRole('customer');
                     $customer = $user->customer()->create([
                         'fee_amount' => 0,
                         'payment_date' => null,
@@ -212,16 +226,23 @@ class ImportService
                     $supervisorUser = User::where('email', $supervisorEmail)->first();
                     if (!$supervisorUser) {
                         // Create new user and employee if not found
+                        // Generate unique NIC if not provided (required field)
+                        $supervisorNic = $row['supervisor_nic'] ?? $row['nic'] ?? null;
+                        if (empty($supervisorNic)) {
+                            // Generate a short unique NIC (max 15 chars)
+                            $supervisorNic = $this->generateTempNic($supervisorEmail);
+                        }
+                        
                         $supervisorUser = User::create([
                             'name' => $row['supervisor_name'] ?? $supervisorEmail,
                             'email' => $supervisorEmail,
                             'login_id' => $supervisorEmail,
                             'password' => Hash::make('password123'),
-                            'nic' => $row['supervisor_nic'] ?? $row['nic'] ?? null,
+                            'nic' => $supervisorNic,
+                            'phone' => $row['supervisor_phone'] ?? $row['phone'] ?? '',
                             'current_role' => 'employee',
                             'status' => 'active',
                         ]);
-                        $supervisorUser->assignRole('employee');
                         $supervisorUser->employee()->create([
                             'designation' => 'supervisor',
                         ]);
@@ -293,16 +314,23 @@ class ImportService
 
                 if (!$user) {
                     // Create new user and customer if not found
+                    // Generate unique NIC if not provided (required field)
+                    $nic = $row['customer_nic'] ?? $row['nic'] ?? null;
+                    if (empty($nic)) {
+                        // Generate a short unique NIC (max 15 chars)
+                        $nic = $this->generateTempNic($customerEmail ?? $customerLoginId);
+                    }
+                    
                     $user = User::create([
                         'name' => $row['customer_name'] ?? $customerEmail ?? $customerLoginId,
                         'email' => $customerEmail,
                         'login_id' => $customerLoginId ?? $customerEmail,
                         'password' => Hash::make('password123'),
-                        'nic' => $row['customer_nic'] ?? $row['nic'] ?? null,
+                        'nic' => $nic,
+                        'phone' => $row['customer_phone'] ?? $row['phone'] ?? '',
                         'current_role' => 'customer',
                         'status' => 'active',
                     ]);
-                    $user->assignRole('customer');
                     $customer = $user->customer()->create([
                         'fee_amount' => 0,
                         'payment_date' => null,
@@ -325,16 +353,23 @@ class ImportService
                     $employeeUser = User::where('email', $employeeEmail)->first();
                     if (!$employeeUser) {
                         // Create new user and employee if not found
+                        // Generate unique NIC if not provided (required field)
+                        $employeeNic = $row['employee_nic'] ?? $row['collector_nic'] ?? $row['nic'] ?? null;
+                        if (empty($employeeNic)) {
+                            // Generate a short unique NIC (max 15 chars)
+                            $employeeNic = $this->generateTempNic($employeeEmail);
+                        }
+                        
                         $employeeUser = User::create([
                             'name' => $row['employee_name'] ?? $row['collector_name'] ?? $employeeEmail,
                             'email' => $employeeEmail,
                             'login_id' => $employeeEmail,
                             'password' => Hash::make('password123'),
-                            'nic' => $row['employee_nic'] ?? $row['collector_nic'] ?? $row['nic'] ?? null,
+                            'nic' => $employeeNic,
+                            'phone' => $row['employee_phone'] ?? $row['collector_phone'] ?? $row['phone'] ?? '',
                             'current_role' => 'employee',
                             'status' => 'active',
                         ]);
-                        $employeeUser->assignRole('employee');
                         $employee = $employeeUser->employee()->create([
                             'designation' => 'collector',
                         ]);
@@ -559,12 +594,19 @@ class ImportService
                     }
                 } else {
                     // Create new user
+                    // Generate unique NIC if not provided (required field)
+                    $nic = $row['nic'] ?? null;
+                    if (empty($nic)) {
+                        // Generate a short unique NIC (max 15 chars)
+                        $nic = $this->generateTempNic($email ?? $loginId);
+                    }
+                    
                     $user = User::create([
                         'name' => $row['name'] ?? 'Employee',
                         'email' => $email,
                         'login_id' => $loginId,
                         'password' => Hash::make($row['password'] ?? 'password123'),
-                        'nic' => $row['nic'] ?? null,
+                        'nic' => $nic,
                         'phone' => $row['phone'] ?? null,
                         'alternative_phone' => $row['alternative_phone'] ?? null,
                         'address' => $row['address'] ?? null,
@@ -578,9 +620,6 @@ class ImportService
                         'designation' => $row['designation'] ?? 'employee',
                     ]);
 
-                    // Assign role
-                    $user->syncRoles([$row['designation'] ?? 'employee']);
-
                     $created++;
                 }
             } catch (\Exception $e) {
@@ -593,6 +632,209 @@ class ImportService
             'updated' => $updated,
             'errors' => $errors,
         ];
+    }
+
+    /**
+     * Validate and preview file without importing
+     * Returns preview data with validation errors
+     */
+    public function validateAndPreview(UploadedFile $file, string $module): array
+    {
+        $data = $this->readFile($file);
+        $errors = [];
+        $rowErrors = [];
+        $requiredFields = $this->getRequiredFields($module);
+        $headers = $this->getTemplateHeaders($module);
+        
+        // Check if headers are present
+        if (empty($data)) {
+            return [
+                'valid' => false,
+                'errors' => ['File is empty or invalid'],
+                'preview' => [],
+                'rowErrors' => [],
+            ];
+        }
+        
+        // Get actual headers from first row (if available)
+        $firstRow = $data[0] ?? [];
+        $actualHeaders = array_keys($firstRow);
+        
+        // Check for missing required columns
+        $missingColumns = [];
+        foreach ($requiredFields as $field) {
+            $found = false;
+            foreach ($actualHeaders as $header) {
+                if (strtolower(trim($header)) === strtolower(trim($field))) {
+                    $found = true;
+                    break;
+                }
+            }
+            if (!$found) {
+                $missingColumns[] = $field;
+            }
+        }
+        
+        if (!empty($missingColumns)) {
+            $errors[] = "Missing required columns: " . implode(', ', $missingColumns);
+        }
+        
+        // Validate each row
+        foreach ($data as $index => $row) {
+            $rowNumber = $index + 2; // +2 because index starts at 0 and we skip header
+            $rowError = [];
+            
+            // Validate required fields for this module
+            foreach ($requiredFields as $field) {
+                $value = $this->getFieldValue($row, $field);
+                if (empty($value) && $value !== '0') {
+                    $rowError[] = "Missing required field: {$field}";
+                }
+            }
+            
+            // Module-specific validation
+            $moduleErrors = $this->validateRow($row, $module, $rowNumber);
+            $rowError = array_merge($rowError, $moduleErrors);
+            
+            if (!empty($rowError)) {
+                $rowErrors[$rowNumber] = $rowError;
+                $errors = array_merge($errors, array_map(fn($err) => "Row {$rowNumber}: {$err}", $rowError));
+            }
+        }
+        
+        // Limit preview to first 50 rows
+        $preview = array_slice($data, 0, 50);
+        
+        return [
+            'valid' => empty($errors),
+            'errors' => array_unique($errors),
+            'preview' => $preview,
+            'rowErrors' => $rowErrors,
+            'totalRows' => count($data),
+            'headers' => $headers,
+        ];
+    }
+    
+    /**
+     * Get required fields for a module
+     * Note: Some fields are "at least one required" (like email OR login_id)
+     * These are handled in validateRow() method
+     */
+    protected function getRequiredFields(string $module): array
+    {
+        return match ($module) {
+            'customers' => [], // email OR login_id is required, handled in validateRow
+            'subscriptions' => ['package_name'], // package_name is always required
+            'payments' => [], // customer_email OR customer_login_id required, handled in validateRow
+            'areas' => ['name'],
+            'packages' => ['name', 'company_name'],
+            'employees' => [], // email OR login_id required, handled in validateRow
+            default => [],
+        };
+    }
+    
+    /**
+     * Get field value from row with multiple possible keys
+     */
+    protected function getFieldValue(array $row, string $field): ?string
+    {
+        // Try exact match first
+        if (isset($row[$field])) {
+            $value = $row[$field];
+            return is_string($value) ? trim($value) : (string)$value;
+        }
+        
+        // Try case-insensitive match
+        foreach ($row as $key => $value) {
+            if (strtolower(trim($key)) === strtolower(trim($field))) {
+                return is_string($value) ? trim($value) : (string)$value;
+            }
+        }
+        
+        return null;
+    }
+    
+    /**
+     * Validate a single row based on module
+     */
+    protected function validateRow(array $row, string $module, int $rowNumber): array
+    {
+        $errors = [];
+        
+        switch ($module) {
+            case 'customers':
+                $email = $this->getFieldValue($row, 'email');
+                $loginId = $this->getFieldValue($row, 'login_id');
+                if (empty($email) && empty($loginId)) {
+                    $errors[] = "Email or Login ID is required";
+                }
+                break;
+                
+            case 'subscriptions':
+                $customerEmail = $this->getFieldValue($row, 'customer_email') ?? $this->getFieldValue($row, 'email');
+                $customerLoginId = $this->getFieldValue($row, 'customer_login_id') ?? $this->getFieldValue($row, 'login_id');
+                if (empty($customerEmail) && empty($customerLoginId)) {
+                    $errors[] = "Customer email or login_id is required";
+                }
+                if (empty($this->getFieldValue($row, 'package_name'))) {
+                    $errors[] = "Package name is required";
+                }
+                $companyName = $this->getFieldValue($row, 'package_company_name') ?? $this->getFieldValue($row, 'company_name');
+                if (empty($companyName)) {
+                    $errors[] = "Package company name is required";
+                }
+                break;
+                
+            case 'payments':
+                $customerEmail = $this->getFieldValue($row, 'customer_email') ?? $this->getFieldValue($row, 'email');
+                $customerLoginId = $this->getFieldValue($row, 'customer_login_id') ?? $this->getFieldValue($row, 'login_id');
+                if (empty($customerEmail) && empty($customerLoginId)) {
+                    $errors[] = "Customer email or login_id is required";
+                }
+                break;
+                
+            case 'areas':
+                if (empty($this->getFieldValue($row, 'name')) && empty($this->getFieldValue($row, 'area'))) {
+                    $errors[] = "Area name is required";
+                }
+                break;
+                
+            case 'packages':
+                if (empty($this->getFieldValue($row, 'name'))) {
+                    $errors[] = "Package name is required";
+                }
+                if (empty($this->getFieldValue($row, 'company_name'))) {
+                    $errors[] = "Company name is required";
+                }
+                break;
+                
+            case 'employees':
+                $email = $this->getFieldValue($row, 'email');
+                $loginId = $this->getFieldValue($row, 'login_id');
+                if (empty($email) && empty($loginId)) {
+                    $errors[] = "Email or Login ID is required";
+                }
+                break;
+        }
+        
+        return $errors;
+    }
+
+    /**
+     * Generate a unique temporary NIC (max 15 characters)
+     * Format: TMP + last 9 digits of timestamp + 3 random alphanumeric = 15 chars
+     */
+    protected function generateTempNic(string $identifier = ''): string
+    {
+        // Get microtime and remove decimal point
+        $microtime = str_replace('.', '', microtime(true));
+        // Use last 9 digits for uniqueness
+        $timestamp = substr($microtime, -9);
+        // Generate 3 random alphanumeric characters
+        $random = strtoupper(substr(base_convert(rand(1000, 9999), 10, 36), 0, 3));
+        
+        // Format: TMP + 9 digits + 3 random = 15 characters
+        return 'TMP' . $timestamp . $random;
     }
 
     /**
@@ -722,12 +964,12 @@ class ImportService
                 'address', 'area', 'fee_amount', 'payment_date', 'panel_id', 'panel_password', 'status'
             ],
             'subscriptions' => [
-                'customer_email', 'customer_login_id', 'package_company_name', 'package_name', 'package_description',
+                'customer_email', 'customer_login_id', 'customer_phone', 'package_company_name', 'package_name', 'package_description',
                 'package_speed', 'package_purchase_price', 'package_sale_price',
-                'supervisor_email', 'start_date', 'end_date', 'status'
+                'supervisor_email', 'supervisor_phone', 'start_date', 'end_date', 'status'
             ],
             'payments' => [
-                'customer_email', 'customer_login_id', 'employee_email', 'collector_email',
+                'customer_email', 'customer_login_id', 'customer_phone', 'employee_email', 'employee_phone', 'collector_email', 'collector_phone',
                 'subscription_id', 'amount', 'balance_after', 'discount', 'late_fee',
                 'slip_no', 'pay_date'
             ],
@@ -789,6 +1031,7 @@ class ImportService
                 [
                     'john.doe@example.com',
                     'john.doe',
+                    '0300-1234567',
                     'ISP Company',
                     'Premium Internet',
                     'High-speed internet package',
@@ -796,6 +1039,7 @@ class ImportService
                     '4000',
                     '5000',
                     'supervisor@example.com',
+                    '0300-1111111',
                     '2024-01-01',
                     '2024-12-31',
                     'active'
@@ -803,6 +1047,7 @@ class ImportService
                 [
                     'jane.smith@example.com',
                     'jane.smith',
+                    '0300-9876543',
                     'ISP Company',
                     'Basic Internet',
                     'Standard internet package',
@@ -810,6 +1055,7 @@ class ImportService
                     '3000',
                     '4000',
                     'supervisor@example.com',
+                    '0300-1111111',
                     '2024-02-01',
                     '2025-01-31',
                     'active'
@@ -819,8 +1065,11 @@ class ImportService
                 [
                     'john.doe@example.com',
                     'john.doe',
+                    '0300-1234567',
                     'employee@example.com',
+                    '0300-2222222',
                     'collector@example.com',
+                    '0300-3333333',
                     '1',
                     '5000',
                     '0',
@@ -832,8 +1081,11 @@ class ImportService
                 [
                     'jane.smith@example.com',
                     'jane.smith',
+                    '0300-9876543',
                     'employee@example.com',
+                    '0300-2222222',
                     'collector@example.com',
+                    '0300-3333333',
                     '2',
                     '4000',
                     '0',
