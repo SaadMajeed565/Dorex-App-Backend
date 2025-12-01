@@ -75,20 +75,9 @@ class PermissionSeeder extends Seeder
             ['guard_name' => $guard]
         );
 
-        // Tenant management permissions (for central/super admin)
-        $tenantPermissions = [
-            'view-tenant',
-            'create-tenant',
-            'update-tenant',
-            'delete-tenant',
-            'manage-tenants', // Master permission for all tenant operations
-        ];
-
-        foreach ($tenantPermissions as $permissionName) {
-            Permission::firstOrCreate(
-                ['name' => $permissionName, 'guard_name' => $guard],
-                ['guard_name' => $guard]
-            );
-        }
+        // NOTE: Tenant management permissions (view-tenant, create-tenant, etc.)
+        // should NEVER be created in tenant databases. They are ONLY for the
+        // central database and super-admin users. Tenant users should never
+        // have the ability to manage tenants.
     }
 }

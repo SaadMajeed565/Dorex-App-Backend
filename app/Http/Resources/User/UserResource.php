@@ -8,6 +8,20 @@ class UserResource extends BaseResource
 {
     public function toArray($request): array
     {
+        // Ensure roles and permissions are loaded
+        if (!$this->relationLoaded('roles')) {
+            $this->load('roles.permissions');
+        }
+        if (!$this->relationLoaded('permissions')) {
+            $this->load('permissions');
+        }
+        
+        // getAllPermissions() from Spatie Permission automatically includes:
+        // 1. Direct permissions assigned to the user (via $user->givePermissionTo())
+        // 2. Permissions from all roles the user has (via $user->assignRole())
+        // This ensures users inherit ALL permissions from their roles
+        $allPermissions = $this->getAllPermissions();
+        
         return [
             'id' => $this->id,
             'name' => $this->name,
@@ -23,7 +37,8 @@ class UserResource extends BaseResource
             'status' => $this->status,
             'role' => $this->current_role,
             'roles' => $this->whenLoaded('roles', fn () => $this->roles->pluck('name')->values()->all()),
-            'permissions' => $this->getAllPermissions()->pluck('name')->values()->all(),
+            // This includes both direct permissions AND permissions from roles
+            'permissions' => $allPermissions->pluck('name')->values()->all(),
         ];
     }
 }
