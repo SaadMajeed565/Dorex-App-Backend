@@ -2,41 +2,29 @@
 
 namespace Database\Seeders;
 
-use Illuminate\Database\Console\Seeds\WithoutModelEvents;
 use Illuminate\Database\Seeder;
 use Spatie\Permission\Models\Permission;
+use Illuminate\Support\Facades\DB;
 
 class PermissionSeeder extends Seeder
 {
     /**
      * Run the database seeds.
+     * IMPORTANT: This seeder creates ONLY tenant-specific permissions.
      */
     public function run(): void
     {
         $guard = 'api';
+        $this->ensureTenantContext();
 
-        $crudResources = [
-            'account',
-            'area',
-            'communication',
-            'complaint',
-            'customer',
-            'employee',
-            'equipment',
-            'inventory',
-            'invoice',
-            'package',
-            'payment',
-            'plan-addon',
-            'subscription',
-            'task',
-            'user',
-        ];
+        // Create CRUD permissions
+        $resources = ['account', 'area', 'communication', 'complaint', 'customer', 'employee',
+                     'equipment', 'inventory', 'invoice', 'package', 'payment', 'plan-addon',
+                     'subscription', 'task', 'user'];
+        $actions = ['view', 'create', 'update', 'delete'];
 
-        $crudActions = ['view', 'create', 'update', 'delete'];
-
-        foreach ($crudResources as $resource) {
-            foreach ($crudActions as $action) {
+        foreach ($resources as $resource) {
+            foreach ($actions as $action) {
                 Permission::firstOrCreate(
                     ['name' => "{$action}-{$resource}", 'guard_name' => $guard],
                     ['guard_name' => $guard]
@@ -44,40 +32,41 @@ class PermissionSeeder extends Seeder
             }
         }
 
-        $dashboardPermissions = [
-            'view-dashboard',
-            'stats-dashboard',
-            'reports-dashboard',
-        ];
-
-        foreach ($dashboardPermissions as $permissionName) {
+        // Create other permissions
+        foreach (['view-dashboard', 'stats-dashboard', 'reports-dashboard',
+                  'view-setting', 'update-setting', 'roles-settings', 'can-edit'] as $name) {
             Permission::firstOrCreate(
-                ['name' => $permissionName, 'guard_name' => $guard],
+                ['name' => $name, 'guard_name' => $guard],
                 ['guard_name' => $guard]
             );
         }
 
-        $settingsPermissions = [
-            'view-setting',
-            'update-setting',
-            'roles-settings',
-        ];
+        $this->cleanupTenantPermissions($guard);
+    }
 
-        foreach ($settingsPermissions as $permissionName) {
-            Permission::firstOrCreate(
-                ['name' => $permissionName, 'guard_name' => $guard],
-                ['guard_name' => $guard]
-            );
+    protected function ensureTenantContext(): void
+    {
+        $db = DB::connection()->getDatabaseName();
+        if (DB::getDefaultConnection() === 'central' || !str_starts_with($db, 'tenant')) {
+            throw new \Exception("PermissionSeeder should ONLY run on tenant databases. Current: {$db}");
         }
+    }
 
-        Permission::firstOrCreate(
-            ['name' => 'can-edit', 'guard_name' => $guard],
-            ['guard_name' => $guard]
-        );
+    protected function cleanupTenantPermissions(string $guard): void
+    {
+        $tenantPerms = Permission::where('guard_name', $guard)
+            ->where(function ($q) {
+                foreach (['view-tenant', 'create-tenant', 'update-tenant', 'delete-tenant', 'manage-tenants'] as $p) {
+                    $q->orWhere('name', $p);
+                }
+            })
+            ->orWhere('name', 'like', '%tenant%')
+            ->get();
 
-        // NOTE: Tenant management permissions (view-tenant, create-tenant, etc.)
-        // should NEVER be created in tenant databases. They are ONLY for the
-        // central database and super-admin users. Tenant users should never
-        // have the ability to manage tenants.
+        foreach ($tenantPerms as $perm) {
+            DB::table('role_has_permissions')->where('permission_id', $perm->id)->delete();
+            DB::table('model_has_permissions')->where('permission_id', $perm->id)->delete();
+            $perm->delete();
+        }
     }
 }

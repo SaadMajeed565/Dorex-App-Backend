@@ -8,10 +8,11 @@ use Illuminate\Notifications\Notifiable;
 use Laravel\Sanctum\HasApiTokens;
 use Spatie\Permission\Traits\HasRoles;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Support\Collection;
 
 /**
  * User Model
- * 
+ *
  * IMPORTANT: This model does NOT use BelongsToTenant trait because:
  * - In multi-database tenant setup, each tenant has its own isolated database
  * - No tenant_id column is needed - database isolation is handled at connection level
@@ -20,6 +21,13 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 class User extends Authenticatable
 {
     use HasFactory, Notifiable, HasApiTokens, HasRoles, SoftDeletes;
+
+    /**
+     * Tenant management permissions that should only exist in central DB
+     */
+    protected static array $tenantPermissions = [
+        'view-tenant', 'create-tenant', 'update-tenant', 'delete-tenant', 'manage-tenants'
+    ];
 
     /**
      * Get the database connection name for the model.
@@ -31,7 +39,7 @@ class User extends Authenticatable
         if (!tenant()) {
             return 'central';
         }
-        
+
         // Otherwise, use default connection (tenant database)
         return parent::getConnectionName();
     }
@@ -124,15 +132,38 @@ class User extends Authenticatable
         if (!$this->area) {
             return null;
         }
-        
+
         // If area is already loaded, use it
         if ($this->relationLoaded('areaRelation')) {
             return $this->areaRelation?->name;
         }
-        
+
         // Otherwise, fetch it
         $area = Area::find($this->area);
         return $area?->name;
+    }
+
+    /**
+     * Get all permissions excluding tenant management permissions
+     * This ensures tenant users never see tenant management permissions
+     */
+    public function getTenantPermissions()
+    {
+        return $this->getAllPermissions()->reject(function ($permission) {
+            $name = is_string($permission) ? $permission : $permission->name;
+            return in_array($name, self::$tenantPermissions) || str_contains(strtolower($name), 'tenant');
+        });
+    }
+
+    /**
+     * Filter out tenant management permissions from a collection
+     */
+    public static function excludeTenantPermissions(Collection $permissions): Collection
+    {
+        return $permissions->reject(function ($permission) {
+            $name = is_string($permission) ? $permission : $permission->name;
+            return in_array($name, self::$tenantPermissions) || str_contains(strtolower($name), 'tenant');
+        });
     }
 
 }

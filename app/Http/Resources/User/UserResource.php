@@ -3,6 +3,7 @@
 namespace App\Http\Resources\User;
 
 use App\Http\Resources\BaseResource;
+use App\Models\User;
 
 class UserResource extends BaseResource
 {
@@ -15,13 +16,11 @@ class UserResource extends BaseResource
         if (!$this->relationLoaded('permissions')) {
             $this->load('permissions');
         }
-        
-        // getAllPermissions() from Spatie Permission automatically includes:
-        // 1. Direct permissions assigned to the user (via $user->givePermissionTo())
-        // 2. Permissions from all roles the user has (via $user->assignRole())
-        // This ensures users inherit ALL permissions from their roles
+
+        // Filter out tenant management permissions - tenant users should never have these
         $allPermissions = $this->getAllPermissions();
-        
+        $tenantPermissions = User::excludeTenantPermissions($allPermissions);
+
         return [
             'id' => $this->id,
             'name' => $this->name,
@@ -37,8 +36,8 @@ class UserResource extends BaseResource
             'status' => $this->status,
             'role' => $this->current_role,
             'roles' => $this->whenLoaded('roles', fn () => $this->roles->pluck('name')->values()->all()),
-            // This includes both direct permissions AND permissions from roles
-            'permissions' => $allPermissions->pluck('name')->values()->all(),
+            // This includes both direct permissions AND permissions from roles, excluding tenant management permissions
+            'permissions' => $tenantPermissions->pluck('name')->values()->all(),
         ];
     }
 }

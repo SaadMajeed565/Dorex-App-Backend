@@ -25,8 +25,12 @@ class RoleService
             // Sync permissions if provided
             if (isset($data['permissions']) && is_array($data['permissions'])) {
                 $permissions = Permission::whereIn('id', $data['permissions'])->get();
+
+                // Filter out tenant management permissions - tenant users should never have these
+                $permissions = User::excludeTenantPermissions($permissions);
+
                 $role->syncPermissions($permissions);
-                
+
                 // Clear permission cache for all users with this role
                 $this->clearPermissionCacheForRole($role);
             }
@@ -49,8 +53,12 @@ class RoleService
             // Sync permissions if provided
             if (isset($data['permissions']) && is_array($data['permissions'])) {
                 $permissions = Permission::whereIn('id', $data['permissions'])->get();
+
+                // Filter out tenant management permissions - tenant users should never have these
+                $permissions = User::excludeTenantPermissions($permissions);
+
                 $role->syncPermissions($permissions);
-                
+
                 // Clear permission cache for all users with this role
                 $this->clearPermissionCacheForRole($role);
             }
@@ -67,10 +75,10 @@ class RoleService
         return DB::transaction(function () use ($role) {
             // Clear permission cache for all users with this role before deleting
             $this->clearPermissionCacheForRole($role);
-            
+
             // Remove all permissions from the role before deleting
             $role->permissions()->detach();
-            
+
             return $role->delete();
         });
     }
@@ -82,11 +90,15 @@ class RoleService
     {
         return DB::transaction(function () use ($role, $permissionIds) {
             $permissions = Permission::whereIn('id', $permissionIds)->get();
+
+            // Filter out tenant management permissions - tenant users should never have these
+            $permissions = User::excludeTenantPermissions($permissions);
+
             $role->syncPermissions($permissions);
-            
+
             // Clear permission cache for all users with this role
             $this->clearPermissionCacheForRole($role);
-            
+
             return $role->fresh()->load('permissions');
         });
     }
@@ -95,7 +107,7 @@ class RoleService
      * Clear permission cache for all users who have the given role.
      * This ensures that when permissions are updated on a role,
      * users with that role will see the updated permissions immediately.
-     * 
+     *
      * This is critical because users inherit permissions from their roles,
      * and getAllPermissions() must return fresh data including role permissions.
      */
@@ -104,23 +116,23 @@ class RoleService
         // Clear the general permission cache first
         // This clears Spatie Permission's internal cache
         app()[PermissionRegistrar::class]->forgetCachedPermissions();
-        
+
         // Get all users with this role
         $users = User::role($role->name)->get();
-        
+
         // Clear cache for each user to ensure they get fresh permissions
         foreach ($users as $user) {
             // Reload the user's roles and their permissions
             // This ensures the relationship is fresh
             $user->load('roles.permissions');
-            
+
             // Force clear any cached permission data for this specific user
             // Spatie Permission may cache per-user, so we need to ensure it's cleared
             $user->refresh();
         }
-        
+
         // Clear Laravel's general cache as well to be thorough
-        \Cache::forget('spatie.permission.cache');
+        Cache::forget('spatie.permission.cache');
     }
 }
 
