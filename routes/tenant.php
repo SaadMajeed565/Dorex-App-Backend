@@ -87,7 +87,15 @@ Route::post('/logout', [AuthController::class, 'logout'])
 
 // Get authenticated user
 Route::middleware('auth:sanctum')->get('/user', function (Request $request) {
-    $user = $request->user()->load(['roles', 'permissions']);
+    $user = $request->user();
+    
+    // Load roles with their permissions to ensure fresh data
+    $user->load(['roles.permissions', 'permissions']);
+    
+    // getAllPermissions() automatically includes:
+    // 1. Direct permissions assigned to the user
+    // 2. Permissions from all roles the user has
+    // This ensures users inherit all permissions from their roles
     $user->setRelation('all_permissions', $user->getAllPermissions());
 
     return new UserResource($user);

@@ -7,6 +7,7 @@ use Spatie\Permission\Models\Permission;
 use Spatie\Permission\PermissionRegistrar;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Cache;
 
 class RoleService
 {
@@ -94,22 +95,32 @@ class RoleService
      * Clear permission cache for all users who have the given role.
      * This ensures that when permissions are updated on a role,
      * users with that role will see the updated permissions immediately.
+     * 
+     * This is critical because users inherit permissions from their roles,
+     * and getAllPermissions() must return fresh data including role permissions.
      */
     protected function clearPermissionCacheForRole(Role $role): void
     {
-        // Clear the general permission cache
-        // This will clear all cached permissions and roles
+        // Clear the general permission cache first
+        // This clears Spatie Permission's internal cache
         app()[PermissionRegistrar::class]->forgetCachedPermissions();
         
-        // Get all users with this role and refresh their permission cache
-        // This ensures that getAllPermissions() will return fresh data
+        // Get all users with this role
         $users = User::role($role->name)->get();
         
+        // Clear cache for each user to ensure they get fresh permissions
         foreach ($users as $user) {
-            // Force refresh the user's permissions by clearing any cached data
-            // The next call to getAllPermissions() will fetch fresh data from the database
+            // Reload the user's roles and their permissions
+            // This ensures the relationship is fresh
             $user->load('roles.permissions');
+            
+            // Force clear any cached permission data for this specific user
+            // Spatie Permission may cache per-user, so we need to ensure it's cleared
+            $user->refresh();
         }
+        
+        // Clear Laravel's general cache as well to be thorough
+        \Cache::forget('spatie.permission.cache');
     }
 }
 
