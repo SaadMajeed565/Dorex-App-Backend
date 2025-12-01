@@ -2,9 +2,10 @@
 
 declare(strict_types=1);
 
-use App\Http\Controllers\{AreaController, ComplaintController, CommunicationController, CommunicationSettingController, CommunicationTemplateController, ContactController, CustomerController, DashboardController, EmployeeController, EquipmentController, GeneralSettingController, PackageController, PaymentController, ReportController, RoleController, SubscriptionController, TaskController, WhatsAppWebhookController};
+use App\Http\Controllers\{AccountController, AreaController, ComplaintController, CommunicationController, CommunicationSettingController, CommunicationTemplateController, ContactController, CustomerController, DashboardController, EmployeeController, EquipmentController, GeneralSettingController, InvoiceController, PackageController, PaymentController, ProfileController, ReportController, RoleController, SubscriptionController, TaskController, WhatsAppWebhookController};
 use Illuminate\Http\Request;
 use App\Http\Resources\User\UserResource;
+use App\Http\Resources\User\ProfileResource;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Routing\Route as LaravelRoute;
 
@@ -92,6 +93,20 @@ Route::middleware('auth:sanctum')->get('/user', function (Request $request) {
     return new UserResource($user);
 });
 
+// Profile routes
+Route::middleware('auth:sanctum')->prefix('profile')->group(function () {
+    Route::get('/', [ProfileController::class, 'show']);
+    Route::put('/', [ProfileController::class, 'update']);
+    Route::post('/photo', [ProfileController::class, 'uploadPhoto']);
+    Route::delete('/photo', [ProfileController::class, 'deletePhoto']);
+    Route::get('/photo', [ProfileController::class, 'getPhoto'])->name('profile.photo');
+    Route::post('/change-password', [ProfileController::class, 'changePassword']);
+    Route::post('/two-factor', [ProfileController::class, 'updateTwoFactor']);
+    Route::post('/resend-verification', [ProfileController::class, 'resendVerification']);
+    Route::get('/export', [ProfileController::class, 'exportData']);
+    Route::delete('/account', [ProfileController::class, 'deleteAccount']);
+});
+
 Route::middleware(['auth:sanctum'])->group(function () {
     Route::softApiResource('customers', CustomerController::class);
     attach_permission_middleware('customers', [
@@ -117,6 +132,20 @@ Route::middleware(['auth:sanctum'])->group(function () {
         'trashed' => 'permission:view-employee',
         'restore' => 'permission:update-employee',
         'forceDelete' => 'permission:delete-employee',
+    ]);
+    Route::get('accounts/{account}/summary', [AccountController::class, 'summary'])->middleware('permission:view-account');
+    Route::get('accounts/{account}/collections', [AccountController::class, 'collections'])->middleware('permission:view-account');
+    Route::get('accounts/available-employees', [AccountController::class, 'availableEmployees'])->middleware('permission:create-account');
+    Route::post('accounts/{account}/activate', [AccountController::class, 'activate'])->middleware('permission:update-account');
+    Route::post('accounts/{account}/suspend', [AccountController::class, 'suspend'])->middleware('permission:update-account');
+    Route::post('accounts/{account}/close', [AccountController::class, 'close'])->middleware('permission:update-account');
+    Route::apiResource('accounts', AccountController::class);
+    attach_permission_middleware('accounts', [
+        'index' => 'permission:view-account',
+        'show' => 'permission:view-account',
+        'store' => 'permission:create-account',
+        'update' => 'permission:update-account',
+        'destroy' => 'permission:delete-account',
     ]);
     Route::softApiResource('subscriptions', SubscriptionController::class);
     attach_permission_middleware('subscriptions', [
@@ -145,6 +174,26 @@ Route::middleware(['auth:sanctum'])->group(function () {
         'restore' => 'permission:update-payment',
         'forceDelete' => 'permission:delete-payment',
     ]);
+    
+    // Invoices
+    Route::apiResource('invoices', InvoiceController::class);
+    attach_permission_middleware('invoices', [
+        'index' => 'permission:view-invoice',
+        'show' => 'permission:view-invoice',
+        'store' => 'permission:create-invoice',
+        'update' => 'permission:update-invoice',
+        'destroy' => 'permission:delete-invoice',
+    ]);
+    Route::post('invoices/{invoice}/send', [InvoiceController::class, 'send'])->middleware('permission:update-invoice');
+    Route::post('invoices/{invoice}/mark-paid', [InvoiceController::class, 'markAsPaid'])->middleware('permission:update-invoice');
+    Route::post('invoices/{invoice}/cancel', [InvoiceController::class, 'cancel'])->middleware('permission:update-invoice');
+    Route::post('invoices/{invoice}/duplicate', [InvoiceController::class, 'duplicate'])->middleware('permission:create-invoice');
+    Route::get('invoices/{invoice}/pdf', [InvoiceController::class, 'downloadPdf'])->middleware('permission:view-invoice');
+    Route::get('invoices/{invoice}/preview', [InvoiceController::class, 'previewPdf'])->middleware('permission:view-invoice');
+    Route::get('invoices-statistics', [InvoiceController::class, 'statistics'])->middleware('permission:view-invoice');
+    Route::post('invoices-from-subscription', [InvoiceController::class, 'generateFromSubscription'])->middleware('permission:create-invoice');
+    Route::post('invoices-from-payment', [InvoiceController::class, 'generateFromPayment'])->middleware('permission:create-invoice');
+    
     Route::apiResource('packages', PackageController::class);
     attach_permission_middleware('packages', [
         'index' => 'permission:view-package',

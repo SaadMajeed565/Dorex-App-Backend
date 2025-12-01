@@ -20,8 +20,8 @@ class SubscriptionResource extends BaseResource
             // Customer info (if loaded)
             'customer' => [
                 'id' => $this->customer?->id,
-                'name' => $this->customer?->name,
-                'email' => $this->customer?->email,
+                'name' => $this->customer?->user?->name,
+                'email' => $this->customer?->user?->email,
             ],
 
             // Package info (if loaded)

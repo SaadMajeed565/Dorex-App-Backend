@@ -22,6 +22,7 @@ class Payment extends Model
     protected $fillable = [
         'customer_id',
         'employee_id',
+        'account_id',
         'subscription_id',
         'amount',
         'balance_after',
@@ -59,10 +60,28 @@ class Payment extends Model
         return $this->belongsTo(Employee::class);
     }
 
+    // Account through which payment was collected
+    public function account()
+    {
+        return $this->belongsTo(Account::class);
+    }
+
     // Related subscription (if any)
     public function subscription()
     {
         return $this->belongsTo(Subscription::class);
+    }
+
+    // Invoice generated from this payment
+    public function invoice()
+    {
+        return $this->hasOne(Invoice::class);
+    }
+
+    // Check if payment has an invoice
+    public function hasInvoice(): bool
+    {
+        return $this->invoice()->exists();
     }
 
     // Payment mode (if you re-enable it in migration)

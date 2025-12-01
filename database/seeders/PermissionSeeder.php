@@ -24,6 +24,7 @@ class PermissionSeeder extends Seeder
             'employee',
             'equipment',
             'inventory',
+            'invoice',
             'package',
             'payment',
             'plan-addon',

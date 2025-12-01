@@ -25,7 +25,9 @@ class RoleRequest extends FormRequest
      */
     public function rules(): array
     {
-        $roleId = $this->route('role')?->id;
+        $role = $this->route('role');
+        // Handle both model binding and string ID
+        $roleId = is_object($role) ? $role->id : $role;
         $guard = $this->input('guard_name', 'api');
 
         return [

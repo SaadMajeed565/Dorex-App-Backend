@@ -22,7 +22,7 @@ class SubscriptionController extends Controller
      */
     public function index(): JsonResponse
     {
-        $subscriptions = Subscription::with(['customer', 'package', 'supervisor'])
+        $subscriptions = Subscription::with(['customer.user', 'package', 'supervisor'])
             ->latest()
             ->paginate(20);
 
@@ -42,7 +42,7 @@ class SubscriptionController extends Controller
         return response()->json([
             'status'  => true,
             'message' => 'Subscription created successfully.',
-            'data'    => new SubscriptionResource($subscription->load(['customer', 'package', 'supervisor'])),
+            'data'    => new SubscriptionResource($subscription->load(['customer.user', 'package', 'supervisor'])),
         ], 201);
     }
 
@@ -52,7 +52,7 @@ class SubscriptionController extends Controller
     public function show($id): JsonResponse
     {
         $subscription = Subscription::findOrFail($id);
-        $subscription->load(['customer', 'package', 'supervisor']);
+        $subscription->load(['customer.user', 'package', 'supervisor']);
 
         return response()->json([
             'status' => true,
@@ -71,7 +71,7 @@ class SubscriptionController extends Controller
         return response()->json([
             'status'  => true,
             'message' => 'Subscription updated successfully.',
-            'data'    => new SubscriptionResource($subscription->load(['customer', 'package', 'supervisor'])),
+            'data'    => new SubscriptionResource($subscription->load(['customer.user', 'package', 'supervisor'])),
         ]);
     }
 
@@ -100,7 +100,7 @@ class SubscriptionController extends Controller
         return response()->json([
             'status'  => true,
             'message' => 'Subscription activated successfully.',
-            'data'    => new SubscriptionResource($subscription->load(['customer', 'package', 'supervisor'])),
+            'data'    => new SubscriptionResource($subscription->load(['customer.user', 'package', 'supervisor'])),
         ]);
     }
 
@@ -115,7 +115,7 @@ class SubscriptionController extends Controller
         return response()->json([
             'status'  => true,
             'message' => 'Subscription suspended successfully.',
-            'data'    => new SubscriptionResource($subscription->load(['customer', 'package', 'supervisor'])),
+            'data'    => new SubscriptionResource($subscription->load(['customer.user', 'package', 'supervisor'])),
         ]);
     }
 
@@ -130,7 +130,7 @@ class SubscriptionController extends Controller
         return response()->json([
             'status'  => true,
             'message' => 'Subscription paused successfully.',
-            'data'    => new SubscriptionResource($subscription->load(['customer', 'package', 'supervisor'])),
+            'data'    => new SubscriptionResource($subscription->load(['customer.user', 'package', 'supervisor'])),
         ]);
     }
 
@@ -145,7 +145,7 @@ class SubscriptionController extends Controller
         return response()->json([
             'status'  => true,
             'message' => 'Subscription cancelled successfully.',
-            'data'    => new SubscriptionResource($subscription->load(['customer', 'package', 'supervisor'])),
+            'data'    => new SubscriptionResource($subscription->load(['customer.user', 'package', 'supervisor'])),
         ]);
     }
 
@@ -161,7 +161,7 @@ class SubscriptionController extends Controller
         return response()->json([
             'status'  => true,
             'message' => 'Subscription renewed successfully.',
-            'data'    => new SubscriptionResource($subscription->load(['customer', 'package', 'supervisor'])),
+            'data'    => new SubscriptionResource($subscription->load(['customer.user', 'package', 'supervisor'])),
         ]);
     }
 }

@@ -47,6 +47,11 @@ class Customer extends Model
         return $this->hasMany(Payment::class)->withTrashed();
     }
 
+    public function invoices()
+    {
+        return $this->hasMany(Invoice::class);
+    }
+
     public function area()
     {
         return $this->belongsTo(Area::class);
