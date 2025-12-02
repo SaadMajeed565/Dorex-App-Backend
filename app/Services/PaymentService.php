@@ -40,6 +40,7 @@ class PaymentService
                 // 'payment_mode_id' => $data['payment_mode_id'] ?? null, // uncomment if you add this field later
                 'slip_no'         => $data['slip_no'] ?? null,
                 'pay_date'        => $data['pay_date'] ?? now(),
+                'status'          => $data['status'] ?? 'paid',
             ]);
 
             // Update account balance if payment is linked to an account
@@ -60,7 +61,7 @@ class PaymentService
     public function update(Payment $payment, array $data): Payment
     {
         $oldAccountId = $payment->account_id;
-        
+
         // Handle account linking if employee_id is updated
         $accountId = $data['account_id'] ?? $payment->account_id;
         if (empty($accountId) && !empty($data['employee_id'])) {
@@ -84,6 +85,7 @@ class PaymentService
             // 'payment_mode_id' => $data['payment_mode_id'] ?? $payment->payment_mode_id, // optional
             'slip_no'         => $data['slip_no'] ?? $payment->slip_no,
             'pay_date'        => $data['pay_date'] ?? $payment->pay_date,
+            'status'          => $data['status'] ?? $payment->status,
         ])->save();
 
         // Update account balances for old and new accounts

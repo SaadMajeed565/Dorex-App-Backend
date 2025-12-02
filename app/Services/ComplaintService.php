@@ -21,6 +21,7 @@ class ComplaintService
                 'priority' => $data['priority'],
                 'category' => $data['category'],
                 'status' => $data['status'] ?? 'open',
+                'resolution' => $data['resolution'] ?? null,
             ]);
         });
     }
@@ -39,6 +40,7 @@ class ComplaintService
                 'priority' => $data['priority'] ?? $complaint->priority,
                 'category' => $data['category'] ?? $complaint->category,
                 'status' => $data['status'] ?? $complaint->status,
+                'resolution' => $data['resolution'] ?? $complaint->resolution,
             ]);
 
             return $complaint->fresh();

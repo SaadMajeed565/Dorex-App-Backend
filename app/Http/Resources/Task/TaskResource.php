@@ -28,10 +28,33 @@ class TaskResource extends JsonResource
             'metadata' => $this->metadata,
             'is_overdue' => $this->isOverdue(),
             'assigned_employee' => $this->whenLoaded('assignedEmployee', function () {
+                $user = $this->assignedEmployee->user;
+                if (!$user) {
+                    return null;
+                }
+
+                // Get roles
+                $roles = $user->relationLoaded('roles')
+                    ? $user->roles->pluck('name')->values()->all()
+                    : [];
+
+                // Get area name if area relation is loaded
+                $area = null;
+                if ($user->relationLoaded('areaRelation') && $user->areaRelation) {
+                    $area = $user->areaRelation->name;
+                } elseif ($user->area) {
+                    $area = $user->area; // Fallback to area ID if name not loaded
+                }
+
                 return [
                     'id' => $this->assignedEmployee->id,
-                    'name' => $this->assignedEmployee->user->name ?? 'Unknown',
-                    'email' => $this->assignedEmployee->user->email ?? null,
+                    'name' => $user->name ?? 'Unknown',
+                    'email' => $user->email ?? null,
+                    'phone' => $user->phone ?? null,
+                    'alternative_phone' => $user->alternative_phone ?? null,
+                    'area' => $area,
+                    'designation' => $this->assignedEmployee->designation ?? ($roles[0] ?? null),
+                    'roles' => $roles,
                 ];
             }),
             'creator' => $this->whenLoaded('creator', function () {

@@ -17,6 +17,11 @@ class SubscriptionResource extends BaseResource
         return [
             'id' => $this->id,
 
+            // Flat IDs for backward compatibility
+            'customer_id' => $this->customer_id,
+            'package_id' => $this->package_id,
+            'supervisor_id' => $this->supervisor_id,
+
             // Customer info (if loaded)
             'customer' => [
                 'id' => $this->customer?->id,

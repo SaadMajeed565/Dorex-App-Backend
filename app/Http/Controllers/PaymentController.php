@@ -24,7 +24,7 @@ class PaymentController extends Controller
      */
     public function index(): JsonResponse
     {
-        $payments = Payment::with(['customer', 'employee', 'subscription'])->get();
+        $payments = Payment::with(['customer', 'employee', 'account.employee.user', 'subscription', 'invoice'])->get();
 
         return response()->json([
             'status' => true,
@@ -46,7 +46,7 @@ class PaymentController extends Controller
         return response()->json([
             'status' => true,
             'message' => 'Payment created successfully',
-            'payment' => new PaymentResource($payment->load(['customer', 'employee', 'subscription'])),
+            'payment' => new PaymentResource($payment->load(['customer', 'employee', 'account.employee.user', 'subscription', 'invoice'])),
         ], 201);
     }
 
@@ -56,7 +56,7 @@ class PaymentController extends Controller
     public function show($id): JsonResponse
     {
         $payment = Payment::findOrFail($id);
-        $payment->load(['customer', 'employee', 'subscription']);
+        $payment->load(['customer', 'employee', 'account.employee.user', 'subscription', 'invoice']);
 
         return response()->json([
             'status' => true,
@@ -80,7 +80,7 @@ class PaymentController extends Controller
         return response()->json([
             'status' => true,
             'message' => 'Payment updated successfully',
-            'payment' => new PaymentResource($payment->load(['customer', 'employee', 'subscription'])),
+            'payment' => new PaymentResource($payment->load(['customer', 'employee', 'account.employee.user', 'subscription', 'invoice'])),
         ]);
     }
 
@@ -90,8 +90,18 @@ class PaymentController extends Controller
     public function destroy($id): JsonResponse
     {
         $payment = Payment::findOrFail($id);
-        DB::transaction(function () use ($payment) {
+        $accountId = $payment->account_id;
+
+        DB::transaction(function () use ($payment, $accountId) {
             $payment->delete();
+
+            // Update account balance after payment deletion
+            if ($accountId) {
+                $account = \App\Models\Account::find($accountId);
+                if ($account) {
+                    $account->updateBalance();
+                }
+            }
         });
 
         return response()->json([
@@ -105,7 +115,7 @@ class PaymentController extends Controller
      */
     public function trashed(): JsonResponse
     {
-        $payments = Payment::onlyTrashed()->with(['customer', 'employee', 'subscription'])->get();
+        $payments = Payment::onlyTrashed()->with(['customer', 'employee', 'account.employee.user', 'subscription', 'invoice'])->get();
 
         return response()->json([
             'status' => true,
@@ -118,10 +128,17 @@ class PaymentController extends Controller
      */
     public function restore($id): JsonResponse
     {
-        $payment = Payment::onlyTrashed()->with(['customer', 'employee', 'subscription'])->findOrFail($id);
+        $payment = Payment::onlyTrashed()->with(['customer', 'employee', 'account.employee.user', 'subscription', 'invoice'])->findOrFail($id);
 
         DB::transaction(function () use ($payment) {
             $payment->restore();
+            // Update account balance after restoration
+            if ($payment->account_id) {
+                $account = \App\Models\Account::find($payment->account_id);
+                if ($account) {
+                    $account->updateBalance();
+                }
+            }
         });
 
         return response()->json([
@@ -136,7 +153,7 @@ class PaymentController extends Controller
      */
     public function forceDelete($id): JsonResponse
     {
-        $payment = Payment::onlyTrashed()->with(['customer', 'employee', 'subscription'])->findOrFail($id);
+        $payment = Payment::onlyTrashed()->with(['customer', 'employee', 'subscription', 'invoice'])->findOrFail($id);
 
         DB::transaction(function () use ($payment) {
             $payment->forceDelete();

@@ -6,6 +6,7 @@ use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Validation\Rule;
+use App\Models\Employee;
 
 class TaskRequest extends FormRequest
 {
@@ -24,10 +25,26 @@ class TaskRequest extends FormRequest
      */
     public function rules(): array
     {
-        $taskId = $this->route('task')?->id;
-
         return [
-            'assigned_to' => ['nullable', 'exists:employees,id'],
+            'assigned_to' => [
+                'nullable',
+                function ($attribute, $value, $fail) {
+                    // Allow null or empty string
+                    if (empty($value)) {
+                        return;
+                    }
+                    // Ensure it's an integer
+                    $employeeId = (int) $value;
+                    if ($employeeId <= 0) {
+                        $fail('Selected employee does not exist.');
+                        return;
+                    }
+                    // Check if employee exists and is not soft-deleted
+                    if (!Employee::where('id', $employeeId)->whereNull('deleted_at')->exists()) {
+                        $fail('Selected employee does not exist.');
+                    }
+                },
+            ],
             'customer_id' => ['nullable', 'exists:customers,id'],
             'subscription_id' => ['nullable', 'exists:subscriptions,id'],
             'title' => ['required', 'string', 'max:255'],

@@ -88,10 +88,10 @@ Route::post('/logout', [AuthController::class, 'logout'])
 // Get authenticated user
 Route::middleware('auth:sanctum')->get('/user', function (Request $request) {
     $user = $request->user();
-    
+
     // Load roles with their permissions to ensure fresh data
     $user->load(['roles.permissions', 'permissions']);
-    
+
     // getAllPermissions() automatically includes:
     // 1. Direct permissions assigned to the user
     // 2. Permissions from all roles the user has
@@ -144,6 +144,7 @@ Route::middleware(['auth:sanctum'])->group(function () {
     Route::get('accounts/{account}/summary', [AccountController::class, 'summary'])->middleware('permission:view-account');
     Route::get('accounts/{account}/collections', [AccountController::class, 'collections'])->middleware('permission:view-account');
     Route::get('accounts/available-employees', [AccountController::class, 'availableEmployees'])->middleware('permission:create-account');
+    Route::get('accounts/active', [AccountController::class, 'activeAccounts'])->middleware('permission:view-account');
     Route::post('accounts/{account}/activate', [AccountController::class, 'activate'])->middleware('permission:update-account');
     Route::post('accounts/{account}/suspend', [AccountController::class, 'suspend'])->middleware('permission:update-account');
     Route::post('accounts/{account}/close', [AccountController::class, 'close'])->middleware('permission:update-account');
@@ -182,7 +183,7 @@ Route::middleware(['auth:sanctum'])->group(function () {
         'restore' => 'permission:update-payment',
         'forceDelete' => 'permission:delete-payment',
     ]);
-    
+
     // Invoices
     Route::apiResource('invoices', InvoiceController::class);
     attach_permission_middleware('invoices', [
@@ -201,7 +202,7 @@ Route::middleware(['auth:sanctum'])->group(function () {
     Route::get('invoices-statistics', [InvoiceController::class, 'statistics'])->middleware('permission:view-invoice');
     Route::post('invoices-from-subscription', [InvoiceController::class, 'generateFromSubscription'])->middleware('permission:create-invoice');
     Route::post('invoices-from-payment', [InvoiceController::class, 'generateFromPayment'])->middleware('permission:create-invoice');
-    
+
     Route::apiResource('packages', PackageController::class);
     attach_permission_middleware('packages', [
         'index' => 'permission:view-package',
@@ -234,6 +235,8 @@ Route::middleware(['auth:sanctum'])->group(function () {
         'update' => 'permission:update-complaint',
         'destroy' => 'permission:delete-complaint',
     ]);
+    Route::get('complaints/{complaint}/customer-complaints', [ComplaintController::class, 'getCustomerComplaints'])->middleware('permission:view-complaint');
+    Route::get('complaints/analytics/overview', [ComplaintController::class, 'analytics'])->middleware('permission:view-complaint');
     Route::apiResource('tasks', TaskController::class);
     attach_permission_middleware('tasks', [
         'index' => 'permission:view-task',
@@ -244,6 +247,7 @@ Route::middleware(['auth:sanctum'])->group(function () {
     ]);
     Route::post('tasks/{task}/start', [TaskController::class, 'start'])->middleware('permission:update-task');
     Route::post('tasks/{task}/complete', [TaskController::class, 'complete'])->middleware('permission:update-task');
+    Route::get('tasks/{task}/employee-tasks', [TaskController::class, 'getEmployeeTasks'])->middleware('permission:view-task');
     Route::apiResource('communications', CommunicationController::class);
     attach_permission_middleware('communications', [
         'index' => 'permission:view-communication',

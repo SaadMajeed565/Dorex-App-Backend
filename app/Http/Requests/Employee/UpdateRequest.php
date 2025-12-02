@@ -4,13 +4,15 @@ namespace App\Http\Requests\Employee;
 
 use Illuminate\Validation\Rule;
 use App\Http\Requests\Auth\RegisterRequest as UserRegisterRequest;
+use App\Models\Employee;
 
 class UpdateRequest extends UserRegisterRequest
 {
     public function rules(): array
     {
-        $employeeId = $this->route('employee')->id; // Get employee ID
-        $userId = $this->route('employee')->user_id; // Get related user ID
+        $employeeId = $this->route('employee'); // Get employee ID from route
+        $employee = Employee::find($employeeId);
+        $userId = $employee?->user_id ?? null; // Get related user ID
         $rules = parent::rules();
 
         // Base user rules (modify them for update)

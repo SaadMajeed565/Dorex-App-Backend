@@ -6,6 +6,7 @@ use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Validation\Rule;
+use App\Models\Employee;
 
 class ComplaintRequest extends FormRequest
 {
@@ -24,16 +25,32 @@ class ComplaintRequest extends FormRequest
      */
     public function rules(): array
     {
-        $complaintId = $this->route('complaint')?->id;
+        // Check if this is an update (PUT/PATCH) or create (POST)
+        $isUpdate = in_array($this->method(), ['PUT', 'PATCH']);
 
         return [
-            'customer_id' => ['required', 'exists:customers,id'],
-            'assigned_to' => ['nullable', 'exists:employees,id'],
-            'subject' => ['required', 'string', 'max:255'],
-            'description' => ['required', 'string'],
-            'priority' => ['required', Rule::in(['low', 'medium', 'high', 'critical'])],
-            'category' => ['required', Rule::in(['Technical', 'Billing', 'Service', 'Network'])],
+            'customer_id' => [$isUpdate ? 'nullable' : 'required', 'exists:customers,id'],
+            'assigned_to' => [
+                'nullable',
+                function ($attribute, $value, $fail) {
+                    // Skip validation if value is null, empty string, or 0
+                    if (empty($value) || $value === '0' || $value === 0) {
+                        return;
+                    }
+
+                    // Convert to integer and check if employee exists
+                    $employeeId = is_numeric($value) ? (int) $value : $value;
+                    if ($employeeId && !Employee::where('id', $employeeId)->whereNull('deleted_at')->exists()) {
+                        $fail('Selected employee does not exist.');
+                    }
+                },
+            ],
+            'subject' => [$isUpdate ? 'nullable' : 'required', 'string', 'max:255'],
+            'description' => [$isUpdate ? 'nullable' : 'required', 'string'],
+            'priority' => [$isUpdate ? 'nullable' : 'required', Rule::in(['low', 'medium', 'high', 'critical'])],
+            'category' => [$isUpdate ? 'nullable' : 'required', Rule::in(['Technical', 'Billing', 'Service', 'Network'])],
             'status' => ['nullable', Rule::in(['open', 'in_progress', 'resolved', 'closed'])],
+            'resolution' => ['nullable', 'string'],
         ];
     }
 

@@ -12,6 +12,7 @@ use App\Models\Payment;
 use App\Models\Subscription;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
 class DashboardController extends Controller
@@ -19,11 +20,15 @@ class DashboardController extends Controller
     /**
      * Provide an optimized overview payload for the dashboard.
      */
-    public function overview(): JsonResponse
+    public function overview(Request $request): JsonResponse
     {
+        $dateRange = $request->get('date_range', 'Last 30 days');
+        $dateRangeData = $this->getDateRange($dateRange);
+        $startDate = $dateRangeData['start_date'];
+        $endDate = $dateRangeData['end_date'];
         $now = now();
 
-        // Customers
+        // Customers - totals are all-time, but recent customers are filtered by date
         $customerCounts = Customer::query()
             ->join('users', 'customers.user_id', '=', 'users.id')
             ->whereNull('users.deleted_at')
@@ -32,7 +37,7 @@ class DashboardController extends Controller
             ->groupBy('status')
             ->pluck('total', 'status');
 
-        $totalCustomers = (int) Customer::count();
+        $totalCustomers = (int) Customer::count(); // All-time total
 
         $customersActive = (int) $customerCounts->get('active', 0);
         $customersSuspended = (int) $customerCounts->get('suspended', 0);
@@ -72,6 +77,7 @@ class DashboardController extends Controller
             ->values();
 
         $recentCustomers = Customer::with(['user:id,name,status'])
+            ->whereBetween('customers.created_at', [$startDate, $endDate])
             ->latest('customers.created_at')
             ->limit(5)
             ->get(['id', 'user_id', 'created_at'])
@@ -83,20 +89,20 @@ class DashboardController extends Controller
             ])
             ->values();
 
-        // Subscriptions
+        // Subscriptions - totals are all-time, but growth and recent are filtered by date
         $subscriptionCounts = Subscription::selectRaw("LOWER(COALESCE(status, 'unknown')) as status")
             ->selectRaw('COUNT(*) as total')
             ->groupBy('status')
             ->pluck('total', 'status');
 
-        $totalSubscriptions = (int) $subscriptionCounts->sum();
-        $subscriptionsActive = (int) $subscriptionCounts->get('active', 0);
+        $totalSubscriptions = (int) $subscriptionCounts->sum(); // All-time total
+        $subscriptionsActive = (int) $subscriptionCounts->get('active', 0); // All-time active
         $subscriptionsCancelled = (int) ($subscriptionCounts->get('cancelled', 0) + $subscriptionCounts->get('canceled', 0));
         $subscriptionsPaused = (int) $subscriptionCounts->get('paused', 0);
 
         $subscriptionGrowth = Subscription::selectRaw("DATE_FORMAT(created_at, '%Y-%m-01') as period")
             ->selectRaw('COUNT(*) as total')
-            ->where('created_at', '>=', $now->copy()->subMonths(5)->startOfMonth())
+            ->whereBetween('created_at', [$startDate, $endDate])
             ->groupBy('period')
             ->orderBy('period')
             ->get()
@@ -107,6 +113,7 @@ class DashboardController extends Controller
             ->values();
 
         $recentSubscriptions = Subscription::with(['customer.user:id,name', 'package:id,name'])
+            ->whereBetween('created_at', [$startDate, $endDate])
             ->latest()
             ->limit(5)
             ->get()
@@ -131,13 +138,33 @@ class DashboardController extends Controller
             })
             ->values();
 
-        // Payments
-        $totalPayments = Payment::count();
-        $totalPaymentAmount = (float) Payment::sum('amount');
+        // Payments - filter by pay_date or created_at if pay_date is null
+        $paymentBaseQuery = Payment::where(function($query) use ($startDate, $endDate) {
+            $query->whereBetween('pay_date', [$startDate, $endDate])
+                  ->orWhere(function($q) use ($startDate, $endDate) {
+                      $q->whereNull('pay_date')
+                        ->whereBetween('created_at', [$startDate, $endDate]);
+                  });
+        });
 
-        $paymentTrend = Payment::selectRaw('DATE(created_at) as date')
+        $totalPayments = $paymentBaseQuery->count();
+        $totalPaymentAmount = (float) $paymentBaseQuery->sum('amount');
+
+        // Payment status counts
+        $paymentsPaid = (int) (clone $paymentBaseQuery)->where('status', 'paid')->count();
+        $paymentsPending = (int) (clone $paymentBaseQuery)->where('status', 'pending')->count();
+        $paymentsFailed = (int) (clone $paymentBaseQuery)->where('status', 'failed')->count();
+
+        // Payment trend - show daily breakdown for the date range
+        $paymentTrend = Payment::selectRaw('DATE(COALESCE(pay_date, created_at)) as date')
             ->selectRaw('SUM(amount) as total')
-            ->where('created_at', '>=', $now->copy()->subDays(6)->startOfDay())
+            ->where(function($query) use ($startDate, $endDate) {
+                $query->whereBetween('pay_date', [$startDate, $endDate])
+                      ->orWhere(function($q) use ($startDate, $endDate) {
+                          $q->whereNull('pay_date')
+                            ->whereBetween('created_at', [$startDate, $endDate]);
+                      });
+            })
             ->groupBy('date')
             ->orderBy('date')
             ->get()
@@ -148,6 +175,13 @@ class DashboardController extends Controller
             ->values();
 
         $recentPayments = Payment::with('customer.user:id,name')
+            ->where(function($query) use ($startDate, $endDate) {
+                $query->whereBetween('pay_date', [$startDate, $endDate])
+                      ->orWhere(function($q) use ($startDate, $endDate) {
+                          $q->whereNull('pay_date')
+                            ->whereBetween('created_at', [$startDate, $endDate]);
+                      });
+            })
             ->latest()
             ->limit(5)
             ->get(['id', 'customer_id', 'amount', 'created_at'])
@@ -167,14 +201,14 @@ class DashboardController extends Controller
             })
             ->values();
 
-        // Complaints
+        // Complaints - totals are all-time, but recent complaints are filtered by date
         $complaintCounts = Complaint::selectRaw("LOWER(COALESCE(status, 'unknown')) as status")
             ->selectRaw('COUNT(*) as total')
             ->groupBy('status')
             ->pluck('total', 'status');
 
-        $totalComplaints = (int) $complaintCounts->sum();
-        $complaintsOpen = (int) $complaintCounts->get('open', 0);
+        $totalComplaints = (int) $complaintCounts->sum(); // All-time total
+        $complaintsOpen = (int) $complaintCounts->get('open', 0); // All-time open
         $complaintsInProgress = (int) ($complaintCounts->get('in_progress', 0) + $complaintCounts->get('in progress', 0));
         $complaintsResolved = (int) $complaintCounts->get('resolved', 0);
         $complaintsClosed = (int) $complaintCounts->get('closed', 0);
@@ -193,6 +227,7 @@ class DashboardController extends Controller
         })->values();
 
         $recentComplaints = Complaint::with('customer.user:id,name')
+            ->whereBetween('created_at', [$startDate, $endDate])
             ->latest()
             ->limit(5)
             ->get(['id', 'customer_id', 'subject', 'status', 'created_at'])
@@ -240,13 +275,16 @@ class DashboardController extends Controller
                     'active' => $subscriptionsActive,
                     'cancelled' => $subscriptionsCancelled,
                     'paused' => $subscriptionsPaused,
-                    'total_revenue' => $totalPaymentAmount,
+                    'total_revenue' => $totalPaymentAmount, // Revenue from payments in date range
                     'growth' => $subscriptionGrowth,
                     'recent' => $recentSubscriptions,
                 ],
                 'payments' => [
                     'total' => $totalPayments,
                     'total_amount' => $totalPaymentAmount,
+                    'paid' => $paymentsPaid,
+                    'pending' => $paymentsPending,
+                    'failed' => $paymentsFailed,
                     'trend' => $paymentTrend,
                     'recent' => $recentPayments,
                 ],
@@ -277,6 +315,47 @@ class DashboardController extends Controller
                 ],
             ],
         ]);
+    }
+
+    /**
+     * Get date range based on the selected filter.
+     */
+    private function getDateRange(string $dateRange): array
+    {
+        $now = Carbon::now();
+        $startDate = null;
+        $endDate = $now->copy()->endOfDay();
+
+        switch ($dateRange) {
+            case 'Today':
+                $startDate = $now->copy()->startOfDay();
+                break;
+            case 'Last 7 days':
+                $startDate = $now->copy()->subDays(7)->startOfDay();
+                break;
+            case 'Last 30 days':
+                $startDate = $now->copy()->subDays(30)->startOfDay();
+                break;
+            case 'This month':
+                $startDate = $now->copy()->startOfMonth();
+                $endDate = $now->copy()->endOfMonth();
+                break;
+            case 'Last month':
+                $startDate = $now->copy()->subMonth()->startOfMonth();
+                $endDate = $now->copy()->subMonth()->endOfMonth();
+                break;
+            case 'This year':
+                $startDate = $now->copy()->startOfYear();
+                $endDate = $now->copy()->endOfYear();
+                break;
+            default:
+                $startDate = $now->copy()->subDays(30)->startOfDay();
+        }
+
+        return [
+            'start_date' => $startDate,
+            'end_date' => $endDate,
+        ];
     }
 
     private function formatStatus(?string $status): string

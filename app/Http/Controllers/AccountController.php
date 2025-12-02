@@ -101,7 +101,7 @@ class AccountController extends Controller
     public function destroy($id): JsonResponse
     {
         $account = Account::findOrFail($id);
-        
+
         // Check if account has payments
         if ($account->payments()->count() > 0) {
             return response()->json([
@@ -210,6 +210,33 @@ class AccountController extends Controller
         return response()->json([
             'status' => true,
             'data' => $employees,
+        ]);
+    }
+
+    /**
+     * Get active accounts for payment collection.
+     */
+    public function activeAccounts(): JsonResponse
+    {
+        $accounts = Account::with(['employee.user'])
+            ->where('status', 'active')
+            ->latest()
+            ->get()
+            ->map(function ($account) {
+                return [
+                    'id' => $account->id,
+                    'account_number' => $account->account_number,
+                    'employee_id' => $account->employee_id,
+                    'employee_name' => $account->employee->user->name ?? 'N/A',
+                    'employee_email' => $account->employee->user->email ?? 'N/A',
+                    'employee_designation' => $account->employee->designation ?? 'N/A',
+                    'current_balance' => (float) $account->current_balance,
+                ];
+            });
+
+        return response()->json([
+            'status' => true,
+            'data' => $accounts,
         ]);
     }
 

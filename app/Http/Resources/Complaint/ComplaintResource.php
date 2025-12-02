@@ -29,6 +29,7 @@ class ComplaintResource extends BaseResource
             'priority' => $this->priority,
             'category' => $this->category,
             'status' => $this->status,
+            'resolution' => $this->resolution,
 
             // Timestamps
             'created_at' => $this->created_at?->toDateTimeString(),

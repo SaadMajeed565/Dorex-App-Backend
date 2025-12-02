@@ -8,6 +8,7 @@ use App\Models\Task;
 use App\Services\TaskService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
 
 class TaskController extends Controller
 {
@@ -56,7 +57,7 @@ class TaskController extends Controller
     public function store(TaskRequest $request): JsonResponse
     {
         $validated = $request->validated();
-        $validated['created_by'] = auth()->id();
+        $validated['created_by'] = Auth::id();
 
         $task = $this->taskService->create($validated);
 
@@ -73,11 +74,38 @@ class TaskController extends Controller
     public function show($id): JsonResponse
     {
         $task = Task::findOrFail($id);
-        $task->load(['assignedEmployee.user', 'creator', 'customer.user', 'subscription']);
+        $task->load([
+            'assignedEmployee.user.roles',
+            'assignedEmployee.user.areaRelation',
+            'creator',
+            'customer.user',
+            'subscription'
+        ]);
+
+        // Get task statistics for the assigned employee
+        $employeeTaskStats = null;
+        if ($task->assigned_to) {
+            $employeeTaskStats = Task::where('assigned_to', $task->assigned_to)
+                ->selectRaw('COUNT(*) as total')
+                ->selectRaw("SUM(CASE WHEN status = 'pending' THEN 1 ELSE 0 END) as pending")
+                ->selectRaw("SUM(CASE WHEN status = 'in_progress' THEN 1 ELSE 0 END) as in_progress")
+                ->selectRaw("SUM(CASE WHEN status = 'completed' THEN 1 ELSE 0 END) as completed")
+                ->selectRaw("SUM(CASE WHEN status = 'cancelled' THEN 1 ELSE 0 END) as cancelled")
+                ->selectRaw("SUM(CASE WHEN due_date < NOW() AND status IN ('pending', 'in_progress') THEN 1 ELSE 0 END) as overdue")
+                ->first();
+        }
 
         return response()->json([
             'status' => true,
             'data' => new TaskResource($task),
+            'employee_task_stats' => $employeeTaskStats ? [
+                'total' => (int) ($employeeTaskStats->total ?? 0),
+                'pending' => (int) ($employeeTaskStats->pending ?? 0),
+                'in_progress' => (int) ($employeeTaskStats->in_progress ?? 0),
+                'completed' => (int) ($employeeTaskStats->completed ?? 0),
+                'cancelled' => (int) ($employeeTaskStats->cancelled ?? 0),
+                'overdue' => (int) ($employeeTaskStats->overdue ?? 0),
+            ] : null,
         ]);
     }
 
@@ -137,6 +165,48 @@ class TaskController extends Controller
             'status' => true,
             'message' => 'Task marked as completed.',
             'data' => new TaskResource($task->load(['assignedEmployee.user', 'creator', 'customer.user', 'subscription'])),
+        ]);
+    }
+
+    /**
+     * Get other tasks assigned to the same employee (with pagination).
+     */
+    public function getEmployeeTasks($id): JsonResponse
+    {
+        $task = Task::findOrFail($id);
+        $employeeId = $task->assigned_to;
+
+        if (!$employeeId) {
+            return response()->json([
+                'status' => true,
+                'data' => [],
+                'meta' => [
+                    'current_page' => 1,
+                    'last_page' => 1,
+                    'per_page' => 10,
+                    'total' => 0,
+                ],
+            ]);
+        }
+
+        $page = request()->get('page', 1);
+        $perPage = request()->get('per_page', 10);
+
+        $otherTasks = Task::where('assigned_to', $employeeId)
+            ->where('id', '!=', $task->id)
+            ->with(['assignedEmployee.user', 'creator', 'customer.user', 'subscription'])
+            ->latest()
+            ->paginate($perPage, ['*'], 'page', $page);
+
+        return response()->json([
+            'status' => true,
+            'data' => TaskResource::collection($otherTasks->items()),
+            'meta' => [
+                'current_page' => $otherTasks->currentPage(),
+                'last_page' => $otherTasks->lastPage(),
+                'per_page' => $otherTasks->perPage(),
+                'total' => $otherTasks->total(),
+            ],
         ]);
     }
 }
