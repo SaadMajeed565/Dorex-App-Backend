@@ -25,4 +25,22 @@ class Package extends Model
         'sale_price',
         'is_active',
     ];
+
+    /**
+     * Relationships
+     */
+    public function snapshots()
+    {
+        return $this->hasMany(PackageSnapshot::class);
+    }
+
+    /**
+     * Get the current active snapshot
+     */
+    public function activeSnapshot()
+    {
+        return $this->hasOne(PackageSnapshot::class)
+            ->whereNull('effective_to')
+            ->latest('version');
+    }
 }

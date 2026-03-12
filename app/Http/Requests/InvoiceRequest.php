@@ -34,7 +34,8 @@ class InvoiceRequest extends FormRequest
             'notes' => 'nullable|string|max:1000',
             'terms' => 'nullable|string|max:2000',
             'currency' => 'nullable|string|max:10',
-            'status' => 'nullable|in:draft,sent,paid,partial,overdue,cancelled',
+            'status' => 'nullable|in:unpaid,partial,paid,overdue,cancelled',
+            'delivery_status' => 'nullable|in:draft,sent,failed',
         ];
 
         // For updates, make certain fields optional

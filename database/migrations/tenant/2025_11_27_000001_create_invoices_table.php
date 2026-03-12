@@ -19,6 +19,12 @@ return new class extends Migration
             $table->foreignId('payment_id')->nullable()->constrained()->nullOnDelete();
             $table->foreignId('created_by')->nullable()->constrained('users')->nullOnDelete();
             
+            // Period fields for subscription billing
+            $table->date('period_start_date')->nullable();
+            $table->date('period_end_date')->nullable();
+            $table->foreignId('package_snapshot_id')->nullable()->constrained('package_snapshots')->nullOnDelete();
+            $table->decimal('billing_amount', 12, 2)->nullable();
+            
             // Invoice details
             $table->json('items'); // Array of {description, quantity, unit_price, total}
             $table->decimal('subtotal', 12, 2)->default(0);
@@ -29,9 +35,10 @@ return new class extends Migration
             $table->decimal('total', 12, 2)->default(0);
             
             // Status and dates
-            $table->enum('status', ['draft', 'sent', 'paid', 'partial', 'overdue', 'cancelled'])->default('draft');
-            $table->date('issue_date');
-            $table->date('due_date');
+            $table->enum('status', ['unpaid', 'partial', 'paid', 'overdue', 'cancelled'])->default('unpaid');
+            $table->enum('delivery_status', ['draft', 'sent', 'failed'])->default('draft');
+            $table->dateTime('issue_date');
+            $table->dateTime('due_date');
             $table->datetime('sent_at')->nullable();
             $table->datetime('paid_at')->nullable();
             

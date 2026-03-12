@@ -7,6 +7,7 @@ use App\Http\Resources\InvoiceResource;
 use App\Models\Invoice;
 use App\Models\Customer;
 use App\Services\InvoiceService;
+use App\Services\PaymentService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -14,7 +15,8 @@ use Illuminate\Http\Response;
 class InvoiceController extends Controller
 {
     public function __construct(
-        protected InvoiceService $invoiceService
+        protected InvoiceService $invoiceService,
+        protected PaymentService $paymentService
     ) {}
 
     /**
@@ -24,9 +26,13 @@ class InvoiceController extends Controller
     {
         $query = Invoice::with(['customer.user', 'subscription', 'creator']);
 
-        // Filter by status
+        // Filter by status (use "unpaid" to include unpaid, overdue, partial)
         if ($request->has('status') && $request->status !== 'all') {
-            $query->where('status', $request->status);
+            if ($request->status === 'unpaid') {
+                $query->unpaid();
+            } else {
+                $query->where('status', $request->status);
+            }
         }
 
         // Filter by customer
@@ -87,7 +93,8 @@ class InvoiceController extends Controller
     {
         $data = $request->validated();
         $data['created_by'] = auth()->id();
-        $data['status'] = $data['status'] ?? 'draft';
+        $data['status'] = $data['status'] ?? 'unpaid';
+        $data['delivery_status'] = $data['delivery_status'] ?? 'draft';
 
         $invoice = Invoice::create($data);
         $invoice->load(['customer.user', 'subscription', 'creator']);
@@ -191,6 +198,7 @@ class InvoiceController extends Controller
                 'data' => new InvoiceResource($invoice->fresh(['customer.user', 'subscription', 'creator'])),
             ]);
         } catch (\Exception $e) {
+            $invoice->update(['delivery_status' => 'failed']);
             \Log::error('Failed to send invoice', [
                 'invoice_id' => $id,
                 'method' => $method,
@@ -220,6 +228,21 @@ class InvoiceController extends Controller
         }
 
         $paymentId = $request->get('payment_id');
+
+        // If no existing payment is linked, automatically create a payment entry
+        if (!$paymentId) {
+            $amount = $invoice->amount_due > 0 ? $invoice->amount_due : (float) $invoice->total;
+
+            $payment = $this->paymentService->create([
+                'customer_id' => $invoice->customer_id,
+                'invoice_id'  => $invoice->id,
+                'amount'      => $amount,
+                'status'      => 'paid',
+            ]);
+
+            $paymentId = $payment->id;
+        }
+
         $invoice->markAsPaid($paymentId);
 
         return response()->json([
@@ -268,7 +291,8 @@ class InvoiceController extends Controller
         ]);
 
         $newInvoice->invoice_number = Invoice::generateInvoiceNumber();
-        $newInvoice->status = 'draft';
+        $newInvoice->status = 'unpaid';
+        $newInvoice->delivery_status = 'draft';
         $newInvoice->issue_date = now();
         $newInvoice->due_date = now()->addDays(30);
         $newInvoice->created_by = auth()->id();
@@ -320,9 +344,9 @@ class InvoiceController extends Controller
     {
         $stats = [
             'total' => Invoice::count(),
-            'draft' => Invoice::where('status', 'draft')->count(),
-            'sent' => Invoice::where('status', 'sent')->count(),
+            'unpaid' => Invoice::where('status', 'unpaid')->count(),
             'paid' => Invoice::where('status', 'paid')->count(),
+            'partial' => Invoice::where('status', 'partial')->count(),
             'overdue' => Invoice::overdue()->count(),
             'cancelled' => Invoice::where('status', 'cancelled')->count(),
             
@@ -352,19 +376,46 @@ class InvoiceController extends Controller
     {
         $request->validate([
             'subscription_id' => 'required|exists:subscriptions,id',
-            'due_days' => 'nullable|integer|min:1|max:365',
+            'period_start' => 'nullable|date',
+            'period_end' => 'nullable|date',
+            'due_days' => 'nullable|integer|min:0|max:365',
         ]);
 
         try {
+            $subscription = \App\Models\Subscription::with('invoices')->findOrFail($request->subscription_id);
+            
+            // Determine period dates
+            $lastInvoice = $subscription->invoices()
+                ->whereNotNull('period_end_date')
+                ->orderBy('period_end_date', 'desc')
+                ->first();
+            
+            if ($request->has('period_start') && $request->has('period_end')) {
+                $periodStart = \Carbon\Carbon::parse($request->period_start);
+                $periodEnd = \Carbon\Carbon::parse($request->period_end);
+            } elseif ($lastInvoice && $lastInvoice->period_end_date) {
+                // Next period starts when last invoice period ends
+                $periodStart = $lastInvoice->period_end_date;
+                $periodEnd = $periodStart->copy()->addMonth();
+            } else {
+                // No previous invoice - use subscription dates
+                $periodStart = $subscription->end_date 
+                    ?? $subscription->start_date 
+                    ?? now();
+                $periodEnd = $periodStart->copy()->addMonth();
+            }
+
             $invoice = $this->invoiceService->createFromSubscription(
                 $request->subscription_id,
-                $request->get('due_days', 30)
+                $periodStart,
+                $periodEnd,
+                $request->get('due_days', 0)
             );
 
             return response()->json([
                 'status' => true,
                 'message' => 'Invoice generated from subscription successfully.',
-                'data' => new InvoiceResource($invoice->load(['customer.user', 'subscription', 'creator'])),
+                'data' => new InvoiceResource($invoice->load(['customer.user', 'subscription', 'packageSnapshot', 'creator'])),
             ], 201);
         } catch (\Exception $e) {
             return response()->json([

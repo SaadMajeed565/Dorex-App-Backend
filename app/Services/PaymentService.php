@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\Account;
 use App\Models\Payment;
+use App\Models\Invoice;
 use Illuminate\Support\Facades\DB;
 use Exception;
 
@@ -11,6 +12,7 @@ class PaymentService
 {
     /**
      * Create a new payment record.
+     * Automatically links to invoice if subscription_period_id is provided.
      */
     public function create(array $data): Payment
     {
@@ -28,20 +30,41 @@ class PaymentService
                 }
             }
 
+            // Payments are based on invoices only
+            $invoice = !empty($data['invoice_id']) ? Invoice::find($data['invoice_id']) : null;
+
             $payment = Payment::create([
                 'customer_id'     => $data['customer_id'],
                 'employee_id'     => $data['employee_id'] ?? null,
                 'account_id'      => $accountId,
-                'subscription_id' => $data['subscription_id'] ?? null,
+                'invoice_id'      => $invoice?->id,
                 'amount'          => $data['amount'],
                 'balance_after'   => $data['balance_after'] ?? 0,
                 'discount'        => $data['discount'] ?? 0,
                 'late_fee'        => $data['late_fee'] ?? 0,
-                // 'payment_mode_id' => $data['payment_mode_id'] ?? null, // uncomment if you add this field later
                 'slip_no'         => $data['slip_no'] ?? null,
                 'pay_date'        => $data['pay_date'] ?? now(),
                 'status'          => $data['status'] ?? 'paid',
             ]);
+
+            // Update invoice status from sum of paid-only payments (refunded do not count)
+            if ($invoice) {
+                $totalPaid = (float) $invoice->payments()->where('status', 'paid')->sum('amount');
+                $total = (float) $invoice->total;
+                if ($totalPaid >= $total) {
+                    $invoice->markAsPaid($payment->id);
+                    $invoice->update(['paid_at' => $payment->pay_date ?? now()]);
+                    if ($invoice->subscription_id && $invoice->period_end_date) {
+                        $subscription = \App\Models\Subscription::find($invoice->subscription_id);
+                        if ($subscription) {
+                            $subscription->end_date = $invoice->period_end_date;
+                            $subscription->save();
+                        }
+                    }
+                } elseif ($totalPaid > 0) {
+                    $invoice->update(['status' => 'partial']);
+                }
+            }
 
             // Update account balance if payment is linked to an account
             if ($accountId) {
@@ -77,16 +100,34 @@ class PaymentService
             'customer_id'     => $data['customer_id'] ?? $payment->customer_id,
             'employee_id'     => $data['employee_id'] ?? $payment->employee_id,
             'account_id'      => $accountId,
-            'subscription_id' => $data['subscription_id'] ?? $payment->subscription_id,
+            'invoice_id'      => $data['invoice_id'] ?? $payment->invoice_id,
             'amount'          => $data['amount'] ?? $payment->amount,
             'balance_after'   => $data['balance_after'] ?? $payment->balance_after,
             'discount'        => $data['discount'] ?? $payment->discount,
             'late_fee'        => $data['late_fee'] ?? $payment->late_fee,
-            // 'payment_mode_id' => $data['payment_mode_id'] ?? $payment->payment_mode_id, // optional
             'slip_no'         => $data['slip_no'] ?? $payment->slip_no,
             'pay_date'        => $data['pay_date'] ?? $payment->pay_date,
             'status'          => $data['status'] ?? $payment->status,
         ])->save();
+
+        // Recalculate linked invoice status (only paid payments count)
+        $invoice = $payment->invoice;
+        if ($invoice) {
+            $totalPaid = (float) $invoice->payments()->where('status', 'paid')->sum('amount');
+            $total = (float) $invoice->total;
+            if ($totalPaid >= $total) {
+                $invoice->markAsPaid($payment->status === 'paid' ? $payment->id : null);
+                $invoice->update(['paid_at' => $payment->pay_date ?? now()]);
+            } elseif ($totalPaid > 0) {
+                $invoice->update(['status' => 'partial', 'payment_id' => null, 'paid_at' => null]);
+            } else {
+                $invoice->update([
+                    'status' => $invoice->due_date && $invoice->due_date->isPast() ? 'overdue' : 'unpaid',
+                    'payment_id' => null,
+                    'paid_at' => null,
+                ]);
+            }
+        }
 
         // Update account balances for old and new accounts
         if ($oldAccountId && $oldAccountId != $accountId) {

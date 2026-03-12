@@ -1,0 +1,40 @@
+Payment Flow Update Plan (Monthly ISP Billing)
+
+Current gaps
+- Subscriptions do not auto-expire; end_date is often null and no scheduled expiry runs.
+- No next-payment tracking beyond customer.payment_date; nothing advances billing cycle.
+- Invoices can be generated but are not scheduled; overdue logic exists but is not run.
+- Payments do not reconcile invoices or advance subscription billing state.
+
+Target billing model
+- Subscription lifecycle: active, paused, cancelled, expired (optional delinquent).
+- Add subscription fields: billing_cycle (default monthly), billing_day or next_payment_date, last_payment_date, next_payment_date, grace_period_days, auto_renew, expires_at or consistent end_date.
+- Define due-date rule: fixed day-of-month (customer.payment_date) OR rolling last_payment_date + 1 month. Pick one as source of truth.
+
+Billing engine (jobs + hooks)
+- Daily job: generate invoices for active subscriptions where next_payment_date <= today and no invoice exists for the period.
+- Daily job: mark overdue invoices using InvoiceService::markOverdueInvoices().
+- Daily job: expire/suspend subscriptions when overdue beyond grace_period_days.
+- Payment hook: on payment creation, link to latest unpaid invoice, mark paid, update last_payment_date and compute next_payment_date.
+
+API + data flow changes
+- Extend subscription create/update payloads to accept/return billing metadata.
+- Payments can accept invoice_id or auto-resolve latest unpaid invoice for the subscription.
+- Update customer outstanding balance to be invoice-based (sum unpaid invoices).
+- Add company settings defaults for billing_cycle, grace_period_days, send method.
+
+Migration + backfill
+- Add new subscription columns.
+- Backfill active subscriptions: last_payment_date from last payment, next_payment_date computed, billing_cycle=monthly.
+- Expire subscriptions with end_date in the past (status=expired).
+
+Tests + safeguards
+- Unit tests for next payment date calculation, invoice/payment reconciliation, expiry.
+- Integration tests for daily jobs and overdue handling.
+- Feature flag/dry-run for expiry job before enforcement.
+
+Open questions
+- Expiry based on end_date or overdue invoice + grace period?
+- Which date drives billing: customer.payment_date or rolling cycle?
+- Suspend immediately on overdue or after grace period?
+- Manual renew or automatic on payment?

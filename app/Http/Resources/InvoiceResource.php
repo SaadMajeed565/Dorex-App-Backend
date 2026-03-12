@@ -67,8 +67,10 @@ class InvoiceResource extends JsonResource
             'status' => $this->status,
             'status_label' => ucfirst($this->status),
             'status_color' => $this->getStatusColor(),
-            'issue_date' => $this->issue_date?->format('Y-m-d'),
-            'due_date' => $this->due_date?->format('Y-m-d'),
+            'delivery_status' => $this->delivery_status,
+            'delivery_status_label' => ucfirst($this->delivery_status ?? 'draft'),
+            'issue_date' => $this->issue_date?->format('Y-m-d H:i:s'),
+            'due_date' => $this->due_date?->format('Y-m-d H:i:s'),
             'sent_at' => $this->sent_at?->format('Y-m-d H:i:s'),
             'paid_at' => $this->paid_at?->format('Y-m-d H:i:s'),
             
@@ -79,6 +81,7 @@ class InvoiceResource extends JsonResource
             // Flags
             'is_draft' => $this->isDraft(),
             'is_sent' => $this->isSent(),
+            'is_unpaid' => $this->isUnpaid(),
             'is_paid' => $this->isPaid(),
             'is_overdue' => $this->isOverdue(),
             'is_cancelled' => $this->isCancelled(),
@@ -107,8 +110,7 @@ class InvoiceResource extends JsonResource
     protected function getStatusColor(): string
     {
         return match ($this->status) {
-            'draft' => 'gray',
-            'sent' => 'blue',
+            'unpaid' => 'blue',
             'paid' => 'green',
             'partial' => 'yellow',
             'overdue' => 'red',

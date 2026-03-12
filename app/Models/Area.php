@@ -37,6 +37,9 @@ class Area extends Model
         return $this->hasMany(Area::class, 'parent_area_id');
     }
 
+    /**
+     * Customers in this area (via users.area).
+     */
     public function customers()
     {
         return $this->hasManyThrough(
@@ -49,5 +52,19 @@ class Area extends Model
         )->withTrashed(); // optional, if you use SoftDeletes
     }
 
+    /**
+     * Employees in this area (via users.area).
+     */
+    public function employees()
+    {
+        return $this->hasManyThrough(
+            Employee::class,
+            User::class,
+            'area',
+            'user_id',
+            'id',
+            'id'
+        )->withTrashed();
+    }
 
 }

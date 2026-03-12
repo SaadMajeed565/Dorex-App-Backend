@@ -24,13 +24,11 @@ class Subscription extends Model
         'start_date',
         'end_date',
         'status',
-        'package_snapshot',
     ];
 
     protected $casts = [
         'start_date' => 'date',
         'end_date' => 'date',
-        'package_snapshot' => 'array',
     ];
 
     // ---------------------------
@@ -52,14 +50,38 @@ class Subscription extends Model
         return $this->belongsTo(User::class, 'supervisor_id');
     }
 
+    /**
+     * Payments for this subscription (via invoices). Payments table has invoice_id, not subscription_id.
+     */
     public function payments()
     {
-        return $this->hasMany(Payment::class);
+        return $this->hasManyThrough(Payment::class, Invoice::class);
     }
 
     public function invoices()
     {
         return $this->hasMany(Invoice::class);
+    }
+
+    /**
+     * Get invoices for this subscription (each invoice represents a billing period)
+     */
+    public function billingInvoices()
+    {
+        return $this->hasMany(Invoice::class)
+            ->whereNotNull('period_start_date')
+            ->orderBy('period_start_date', 'desc');
+    }
+
+    /**
+     * Get the current/upcoming invoice (latest unpaid invoice)
+     */
+    public function currentInvoice()
+    {
+        return $this->hasOne(Invoice::class)
+            ->whereIn('status', ['unpaid', 'overdue', 'partial'])
+            ->where('period_end_date', '>=', now())
+            ->latest('period_start_date');
     }
 
     // ---------------------------

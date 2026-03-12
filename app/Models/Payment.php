@@ -23,7 +23,7 @@ class Payment extends Model
         'customer_id',
         'employee_id',
         'account_id',
-        'subscription_id',
+        'invoice_id',
         'amount',
         'balance_after',
         'discount',
@@ -38,7 +38,7 @@ class Payment extends Model
      * The attributes that should be cast to native types.
      */
     protected $casts = [
-        'pay_date' => 'date',
+        'pay_date' => 'datetime',
         'amount' => 'decimal:2',
         'balance_after' => 'decimal:2',
         'discount' => 'decimal:2',
@@ -67,16 +67,16 @@ class Payment extends Model
         return $this->belongsTo(Account::class);
     }
 
-    // Related subscription (if any)
-    public function subscription()
-    {
-        return $this->belongsTo(Subscription::class);
-    }
-
-    // Invoice generated from this payment
+    // Invoice this payment is applied to (payment is "for" this invoice)
     public function invoice()
     {
-        return $this->hasOne(Invoice::class);
+        return $this->belongsTo(Invoice::class);
+    }
+
+    // Invoice that this payment closed (invoice.payment_id = this payment) — for backward compatibility
+    public function paidInvoice()
+    {
+        return $this->hasOne(Invoice::class, 'payment_id');
     }
 
     // Check if payment has an invoice

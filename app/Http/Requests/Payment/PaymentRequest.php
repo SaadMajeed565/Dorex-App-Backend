@@ -26,7 +26,7 @@ class PaymentRequest extends FormRequest
             'customer_id' => 'required|exists:customers,id',
             'employee_id' => 'nullable|exists:employees,id',
             'account_id' => 'nullable|exists:accounts,id',
-            'subscription_id' => 'nullable|exists:subscriptions,id',
+            'invoice_id' => 'required|exists:invoices,id',
 
             'amount' => 'required|numeric|min:0',
             'balance_after' => 'nullable|numeric|min:0',
@@ -37,7 +37,7 @@ class PaymentRequest extends FormRequest
 
             'slip_no' => 'nullable|string|max:255',
             'pay_date' => 'nullable|date',
-            'status' => 'nullable|in:paid,pending,failed,refunded',
+            'status' => 'required|in:paid,refunded',
         ];
     }
 
@@ -51,6 +51,8 @@ class PaymentRequest extends FormRequest
             'customer_id.exists' => 'Selected customer does not exist.',
             'employee_id.exists' => 'Selected employee does not exist.',
             'account_id.exists' => 'Selected account does not exist.',
+            'invoice_id.required' => 'Please select an invoice. Every payment applies to an invoice.',
+            'invoice_id.exists' => 'Selected invoice does not exist.',
             'subscription_id.exists' => 'Selected subscription does not exist.',
 
             'amount.required' => 'Payment amount is required.',

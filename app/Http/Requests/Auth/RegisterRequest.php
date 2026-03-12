@@ -56,6 +56,7 @@ class RegisterRequest extends FormRequest
             'phone' => ['sometimes', 'string', 'max:20'],
             'alternative_phone' => ['nullable', 'string', 'max:20'],
             'profile_photo' => ['nullable', 'image', 'mimes:jpeg,png,jpg,gif', 'max:2048'],
+            // Area: existing ID (numeric string) or new area name (create on first use)
             'area' => ['nullable', 'string', 'max:255'],
             'address' => ['nullable', 'string', 'max:255'],
             // User status: active | inactive | suspended

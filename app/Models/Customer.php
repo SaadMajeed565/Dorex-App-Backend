@@ -18,6 +18,7 @@ class Customer extends Model
 
     protected $fillable = [
         'user_id',
+        'username',
         'fee_amount',
         'payment_date',
         'panel_id',
@@ -57,19 +58,26 @@ class Customer extends Model
         return $this->belongsTo(Area::class);
     }
 
+    public function inventorySales()
+    {
+        return $this->hasMany(CustomerInventorySale::class, 'customer_id');
+    }
+
     /**
-     * Calculate outstanding balance for the customer
+     * Calculate outstanding balance for the customer.
+     * Sum of amount due (total - payments applied) for all unpaid/overdue/partial invoices.
      */
     public function getOutstandingBalanceAttribute(): float
     {
-        $totalPayments = $this->payments()->sum('amount');
-        $totalSubscriptions = $this->subscriptions()
-            ->where('status', 'active')
-            ->get()
-            ->sum(function ($subscription) {
-                return $subscription->package_snapshot['sale_price'] ?? 0;
-            });
-        
-        return max(0, $totalSubscriptions - $totalPayments);
+        $invoices = $this->invoices()
+            ->whereIn('status', ['unpaid', 'overdue', 'partial'])
+            ->withSum(['payments as total_paid' => fn ($q) => $q->where('status', 'paid')], 'amount')
+            ->get();
+
+        return (float) $invoices->sum(function ($inv) {
+            $total = (float) $inv->total;
+            $paid = (float) ($inv->total_paid ?? 0);
+            return max(0, $total - $paid);
+        });
     }
 }

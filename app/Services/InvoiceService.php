@@ -271,27 +271,28 @@ class InvoiceService
 
     /**
      * Create invoice/receipt from a payment.
+     * Subscription is taken from the payment's linked invoice (payments have invoice_id, not subscription_id).
      */
     public function createFromPayment(int $paymentId): Invoice
     {
-        $payment = Payment::with(['customer.user', 'subscription.package'])->findOrFail($paymentId);
-        
-        // Check if invoice already exists for this payment
+        $payment = Payment::with(['customer.user', 'invoice.subscription.package'])->findOrFail($paymentId);
+
+        // Check if an invoice already exists that was generated for this payment (payment_id set)
         $existingInvoice = Invoice::where('payment_id', $paymentId)->first();
         if ($existingInvoice) {
             throw new \Exception('An invoice already exists for this payment.');
         }
 
         $description = 'Payment';
-        
-        // If payment is linked to a subscription, include package details
-        if ($payment->subscription) {
-            $packageSnapshot = $payment->subscription->package_snapshot ?? [];
-            $packageName = $packageSnapshot['name'] ?? $payment->subscription->package->name ?? 'Subscription';
+        $subscriptionId = null;
+
+        if ($payment->invoice && $payment->invoice->subscription) {
+            $subscriptionId = $payment->invoice->subscription_id;
+            $sub = $payment->invoice->subscription;
+            $packageName = $sub->package->name ?? 'Subscription';
             $description = $packageName . ' - Payment';
         }
 
-        // Add payment method info if available
         if ($payment->payment_method) {
             $description .= ' (' . ucfirst($payment->payment_method) . ')';
         }
@@ -305,7 +306,6 @@ class InvoiceService
             ],
         ];
 
-        // If there's a late fee, add it as a separate line item
         if ($payment->late_fee && $payment->late_fee > 0) {
             $items[] = [
                 'description' => 'Late Fee',
@@ -319,13 +319,14 @@ class InvoiceService
 
         $invoice = Invoice::create([
             'customer_id' => $payment->customer_id,
-            'subscription_id' => $payment->subscription_id,
+            'subscription_id' => $subscriptionId,
             'payment_id' => $payment->id,
             'created_by' => auth()->id(),
             'items' => $items,
             'tax_rate' => 0,
             'discount_amount' => $payment->discount ?? 0,
-            'status' => 'paid', // Payment already made, so invoice is paid
+            'status' => 'paid',
+            'delivery_status' => 'draft',
             'issue_date' => $payment->pay_date ?? $payment->created_at,
             'due_date' => $payment->pay_date ?? $payment->created_at,
             'paid_at' => $payment->pay_date ?? $payment->created_at,
@@ -338,14 +339,41 @@ class InvoiceService
 
     /**
      * Create invoice from a subscription (for billing before payment).
+     * This is the primary method for generating recurring invoices.
+     * The invoice itself tracks the billing period.
      */
-    public function createFromSubscription(int $subscriptionId, int $dueDays = 30): Invoice
-    {
+    public function createFromSubscription(
+        int $subscriptionId, 
+        \Carbon\Carbon $periodStart, 
+        \Carbon\Carbon $periodEnd, 
+        int $dueDays = 30
+    ): Invoice {
         $subscription = Subscription::with(['customer', 'package'])->findOrFail($subscriptionId);
-        
-        $packageSnapshot = $subscription->package_snapshot ?? [];
-        $packageName = $packageSnapshot['name'] ?? $subscription->package->name ?? 'Subscription';
-        $packagePrice = $packageSnapshot['sale_price'] ?? $subscription->package->sale_price ?? 0;
+
+        // Get current active snapshot for this package
+        $snapshot = \App\Models\PackageSnapshot::where('package_id', $subscription->package_id)
+            ->whereNull('effective_to')
+            ->first();
+
+        if (!$snapshot) {
+            // If no snapshot exists, create one
+            $packageService = new \App\Services\PackageService();
+            $snapshot = $packageService->getOrCreateActiveSnapshot($subscription->package);
+        }
+
+        // Check if invoice already exists for this period
+        $existingInvoice = Invoice::where('subscription_id', $subscriptionId)
+            ->where('period_start_date', $periodStart->toDateString())
+            ->where('period_end_date', $periodEnd->toDateString())
+            ->first();
+            
+        if ($existingInvoice) {
+            throw new \Exception('An invoice already exists for this subscription period.');
+        }
+
+        // Use snapshot data (historical package details)
+        $packageName = $snapshot->name ?? $subscription->package->name ?? 'Subscription';
+        $packagePrice = $snapshot->sale_price; // Use snapshot price
 
         $items = [
             [
@@ -356,36 +384,125 @@ class InvoiceService
             ],
         ];
 
-        // Add any addons if available
-        if (!empty($packageSnapshot['addons'])) {
-            foreach ($packageSnapshot['addons'] as $addon) {
-                $items[] = [
-                    'description' => $addon['name'] ?? 'Add-on',
-                    'quantity' => 1,
-                    'unit_price' => $addon['price'] ?? 0,
-                    'total' => $addon['price'] ?? 0,
-                ];
-            }
-        }
+        // Calculate totals
+        $subtotal = $packagePrice;
+        $discountAmount = 0;
+        $lateFee = 0;
+        $total = $subtotal - $discountAmount + $lateFee;
+
+        $settings = $this->getCompanySettings();
 
         $invoice = Invoice::create([
             'customer_id' => $subscription->customer_id,
             'subscription_id' => $subscription->id,
+            'period_start_date' => $periodStart,
+            'period_end_date' => $periodEnd,
+            'package_snapshot_id' => $snapshot->id,
+            'billing_amount' => $packagePrice,
             'created_by' => auth()->id(),
             'items' => $items,
+            'subtotal' => $subtotal,
             'tax_rate' => 0,
-            'discount_amount' => 0,
-            'status' => 'draft',
+            'tax_amount' => 0,
+            'discount_amount' => $discountAmount,
+            'total' => $total,
+            'status' => 'unpaid',
+            'delivery_status' => 'draft',
             'issue_date' => now(),
-            'due_date' => now()->addDays($dueDays),
-            'currency' => $this->getCompanySettings()['currency'] ?? 'PKR',
+            'due_date' => $periodStart->copy()->addDays($dueDays),
+            'currency' => $settings['currency'] ?? 'PKR',
         ]);
 
         return $invoice;
     }
 
+
     /**
-     * Bulk generate invoices for active subscriptions.
+     * Generate invoices for subscriptions that need billing.
+     * This should be run daily to create invoices a few days before period ends.
+     * 
+     * @param int $daysBeforeExpiration Number of days before period expiration to generate invoice
+     * @param int $dueDays Number of days after period end for invoice due date
+     */
+    public function generateInvoicesForUpcomingPeriods(int $daysBeforeExpiration = 7, int $dueDays = 0): array
+    {
+        $targetDate = now()->addDays($daysBeforeExpiration);
+        
+        // Find active subscriptions that need invoices
+        $subscriptions = Subscription::where('status', 'active')
+            ->with(['invoices' => function ($query) {
+                $query->whereNotNull('period_end_date')
+                      ->orderBy('period_end_date', 'desc');
+            }])
+            ->get();
+
+        $generated = [];
+        $errors = [];
+
+        foreach ($subscriptions as $subscription) {
+            try {
+                // Determine period dates based on last invoice or subscription dates
+                $lastInvoice = $subscription->invoices->first();
+                
+                if ($lastInvoice && $lastInvoice->period_end_date) {
+                    // Next period starts when last invoice period ends
+                    $periodStart = $lastInvoice->period_end_date;
+                } else {
+                    // No previous invoice - use subscription start_date or end_date
+                    $periodStart = $subscription->end_date 
+                        ?? $subscription->start_date 
+                        ?? now();
+                }
+                
+                // Check if period is approaching (within targetDate)
+                if ($periodStart->greaterThan($targetDate)) {
+                    continue; // Too early, skip
+                }
+                
+                $periodEnd = $periodStart->copy()->addMonth();
+
+                // Check if invoice already exists for this period
+                $existingInvoice = Invoice::where('subscription_id', $subscription->id)
+                    ->where('period_start_date', $periodStart->toDateString())
+                    ->where('period_end_date', $periodEnd->toDateString())
+                    ->first();
+
+                if ($existingInvoice) {
+                    continue; // Skip if invoice already exists
+                }
+
+                $invoice = $this->createFromSubscription(
+                    $subscription->id,
+                    $periodStart,
+                    $periodEnd,
+                    $dueDays
+                );
+
+                $generated[] = [
+                    'invoice_id' => $invoice->id,
+                    'subscription_id' => $subscription->id,
+                    'period_start' => $periodStart->toDateString(),
+                    'period_end' => $periodEnd->toDateString(),
+                ];
+            } catch (\Exception $e) {
+                $errors[] = [
+                    'subscription_id' => $subscription->id,
+                    'error' => $e->getMessage(),
+                ];
+            }
+        }
+
+        return [
+            'generated' => count($generated),
+            'failed' => count($errors),
+            'invoices' => $generated,
+            'errors' => $errors,
+        ];
+    }
+
+    /**
+     * Bulk generate invoices for active subscriptions (backward compatibility).
+     * @deprecated Use generateInvoicesForUpcomingPeriods instead
      */
     public function bulkGenerateForActiveSubscriptions(int $dueDays = 30): array
     {
@@ -401,7 +518,17 @@ class InvoiceService
 
         foreach ($subscriptions as $subscription) {
             try {
-                $invoice = $this->createFromSubscription($subscription->id, $dueDays);
+                $periodStart = $subscription->end_date
+                    ?? $subscription->start_date
+                    ?? now();
+                $periodEnd = $periodStart->copy()->addMonth();
+
+                $invoice = $this->createFromSubscription(
+                    $subscription->id,
+                    $periodStart,
+                    $periodEnd,
+                    $dueDays
+                );
                 $generated[] = $invoice->id;
             } catch (\Exception $e) {
                 $errors[] = [
@@ -426,7 +553,7 @@ class InvoiceService
     {
         $count = 0;
         
-        Invoice::whereIn('status', ['sent', 'partial'])
+        Invoice::whereIn('status', ['unpaid', 'partial'])
             ->where('due_date', '<', now())
             ->each(function ($invoice) use (&$count) {
                 $invoice->update(['status' => 'overdue']);
@@ -477,10 +604,9 @@ class InvoiceService
             'total_invoices' => $invoices->count(),
             'total_amount' => $invoices->sum('total'),
             'paid_amount' => $invoices->where('status', 'paid')->sum('total'),
-            'unpaid_amount' => $invoices->whereIn('status', ['sent', 'overdue', 'partial'])->sum('total'),
+            'unpaid_amount' => $invoices->whereIn('status', ['unpaid', 'overdue', 'partial'])->sum('total'),
             'overdue_amount' => $invoices->where('status', 'overdue')->sum('total'),
             'by_status' => $invoices->groupBy('status')->map->count(),
         ];
     }
 }
-

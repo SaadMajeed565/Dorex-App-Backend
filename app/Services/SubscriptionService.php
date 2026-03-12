@@ -4,6 +4,8 @@ namespace App\Services;
 
 use App\Models\Subscription;
 use App\Models\Package;
+use App\Models\PackageSnapshot;
+use Illuminate\Support\Facades\DB;
 
 class SubscriptionService
 {
@@ -14,32 +16,21 @@ class SubscriptionService
     public function create(array $data): Subscription
     {
         $status = $data['status'] ?? 'active';
+        $startDate = \Carbon\Carbon::parse($data['start_date']);
+        $endDate = $data['end_date'] ?? $startDate->copy()->addMonth()->toDateString();
 
         // If creating an active subscription, deactivate all previous active subscriptions for this customer
         if ($status === 'active') {
             $this->deactivateOtherActiveSubscriptions($data['customer_id']);
         }
 
-        // Optionally capture package snapshot at creation
-        $package = Package::find($data['package_id']);
-        $snapshot = $package ? $package->only([
-            'id',
-            'company_name',
-            'name',
-            'description',
-            'speed',
-            'purchase_price',
-            'sale_price',
-        ]) : null;
-
         return Subscription::create([
             'customer_id'      => $data['customer_id'],
             'package_id'       => $data['package_id'],
             'supervisor_id'    => $data['supervisor_id'] ?? null,
             'start_date'       => $data['start_date'],
-            'end_date'         => $data['end_date'] ?? null,
+            'end_date'         => $endDate,
             'status'           => $status,
-            'package_snapshot' => $snapshot,
         ]);
     }
 
@@ -64,20 +55,6 @@ class SubscriptionService
         // If customer changed and old customer had this as active, we don't need to do anything
         // as the new customer's active subscriptions will be handled above
 
-        // Optionally refresh package snapshot if package_id changed
-        if (isset($data['package_id']) && $data['package_id'] != $subscription->package_id) {
-            $package = Package::find($data['package_id']);
-            $data['package_snapshot'] = $package ? $package->only([
-                'id',
-                'company_name',
-                'name',
-                'description',
-                'speed',
-                'purchase_price',
-                'sale_price',
-            ]) : null;
-        }
-
         $subscription->fill([
             'customer_id'      => $customerId,
             'package_id'       => $data['package_id'] ?? $subscription->package_id,
@@ -85,7 +62,6 @@ class SubscriptionService
             'start_date'       => $data['start_date'] ?? $subscription->start_date,
             'end_date'         => $data['end_date'] ?? $subscription->end_date,
             'status'           => $newStatus,
-            'package_snapshot' => $data['package_snapshot'] ?? $subscription->package_snapshot,
         ])->save();
 
         return $subscription;
@@ -195,6 +171,7 @@ class SubscriptionService
 
         return $subscription;
     }
+
 
     /**
      * Deactivate all active subscriptions for a customer, optionally excluding a specific subscription.

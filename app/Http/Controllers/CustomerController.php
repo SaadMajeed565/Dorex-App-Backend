@@ -5,8 +5,12 @@ namespace App\Http\Controllers;
 use App\Http\Requests\Customer\RegisterRequest;
 use App\Http\Requests\Customer\UpdateRequest;
 use App\Http\Resources\Customer\CustomerResource;
+use App\Models\Area;
 use App\Models\Customer;
+use App\Models\CustomerInventorySale;
+use App\Models\Inventory;
 use App\Services\UserService;
+use App\Services\SubscriptionService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -18,8 +22,11 @@ class CustomerController extends Controller
      */
     public function index()
     {
-        // Example: return all customers with user relation and area
-        $customers = Customer::with(['user.areaRelation'])->get();
+        // Load customers with user, area, and active subscription with package
+        $customers = Customer::with([
+            'user.areaRelation',
+            'activeSubscription.package'
+        ])->get();
 
         return response()->json([
             'status'    => true,
@@ -31,20 +38,79 @@ class CustomerController extends Controller
      * Store a newly created resource in storage.
      */
 
-    public function store(RegisterRequest $request, UserService $userService): JsonResponse
+    /**
+     * Resolve area input to an area ID: use existing ID if numeric and exists, otherwise firstOrCreate by name.
+     */
+    private function resolveAreaId(mixed $area): ?int
+    {
+        if ($area === null || $area === '') {
+            return null;
+        }
+        $area = is_string($area) ? trim($area) : $area;
+        if (is_numeric($area)) {
+            $id = (int) $area;
+            return Area::whereKey($id)->exists() ? $id : null;
+        }
+        $model = Area::firstOrCreate(
+            ['name' => $area],
+            ['name' => $area]
+        );
+        return $model->id;
+    }
+
+    public function store(RegisterRequest $request, UserService $userService, SubscriptionService $subscriptionService): JsonResponse
     {
         $validated = $request->validated();
+        if (array_key_exists('area', $validated)) {
+            $validated['area'] = $this->resolveAreaId($validated['area']);
+        }
 
-        $user = DB::transaction(function () use ($validated, $request, $userService) {
+        $user = DB::transaction(function () use ($validated, $request, $userService, $subscriptionService) {
 
             $user = $userService->create($validated, $request);
 
             $customer = $user->customer()->create([
+                'username'        => $validated['username'] ?? null,
                 'fee_amount'      => $validated['fee_amount'],
                 'payment_date'    => $validated['payment_date'],
                 'panel_id'        => $validated['panel_id'],
                 'panel_password'  => $validated['panel_password'],
             ]);
+
+            // Create subscription if package_id is provided
+            if (isset($validated['package_id']) && $validated['package_id']) {
+                $subscriptionService->create([
+                    'customer_id' => $customer->id,
+                    'package_id' => $validated['package_id'],
+                    'start_date' => now()->toDateString(),
+                    'status' => 'active',
+                ]);
+            }
+
+            // Create inventory sales if inventory_items are provided
+            if (isset($validated['inventory_items']) && is_array($validated['inventory_items'])) {
+                foreach ($validated['inventory_items'] as $item) {
+                    $inventory = Inventory::find($item['inventory_id']);
+                    if ($inventory) {
+                        // Check if enough quantity is available
+                        if ($inventory->quantity < $item['quantity']) {
+                            throw new \Exception("Insufficient quantity for {$inventory->name}. Available: {$inventory->quantity}, Requested: {$item['quantity']}");
+                        }
+
+                        // Create sale record
+                        CustomerInventorySale::create([
+                            'customer_id' => $customer->id,
+                            'inventory_id' => $item['inventory_id'],
+                            'quantity' => $item['quantity'],
+                            'unit_price' => $item['unit_price'],
+                            'total_price' => $item['quantity'] * $item['unit_price'],
+                        ]);
+
+                        // Update inventory quantity
+                        $inventory->decrement('quantity', $item['quantity']);
+                    }
+                }
+            }
 
             $user->setRelation('customer', $customer);
             return $user;
@@ -64,7 +130,11 @@ class CustomerController extends Controller
     public function show($id)
     {
         $customer = Customer::findOrFail($id);
-        $customer->load(['user.areaRelation']); // eager-load user and area
+        $customer->load([
+            'user.areaRelation',
+            'activeSubscription.package',
+            'inventorySales.inventory'
+        ]); // eager-load user, area, active subscription, and inventory sales
 
         return response()->json([
             'status'  => true,
@@ -82,21 +152,106 @@ class CustomerController extends Controller
     //     //
     // }
 
-    public function update(UpdateRequest $request, $id, UserService $userService): JsonResponse
+    public function update(UpdateRequest $request, $id, UserService $userService, SubscriptionService $subscriptionService): JsonResponse
     {
         $customer = Customer::findOrFail($id);
         $validated = $request->validated();
+        if (array_key_exists('area', $validated)) {
+            $validated['area'] = $this->resolveAreaId($validated['area']);
+        }
 
-        $customer = DB::transaction(function () use ($customer, $validated, $request, $userService) {
+        $customer = DB::transaction(function () use ($customer, $validated, $request, $userService, $subscriptionService) {
 
             // Update user using the service
             $userService->update($customer->user, $validated, $request);
 
             // Update customer details
-            if (isset($validated['designation'])) {
-                $customer->update([
-                    'designation' => $validated['designation'],
-                ]);
+            $customerUpdates = [];
+            if (isset($validated['username'])) {
+                $customerUpdates['username'] = $validated['username'];
+            }
+            if (isset($validated['fee_amount'])) {
+                $customerUpdates['fee_amount'] = $validated['fee_amount'];
+            }
+            if (isset($validated['payment_date'])) {
+                $customerUpdates['payment_date'] = $validated['payment_date'];
+            }
+            if (isset($validated['panel_id'])) {
+                $customerUpdates['panel_id'] = $validated['panel_id'];
+            }
+            if (isset($validated['panel_password'])) {
+                $customerUpdates['panel_password'] = $validated['panel_password'];
+            }
+            if (!empty($customerUpdates)) {
+                $customer->update($customerUpdates);
+            }
+
+            // Handle package update - update or create subscription
+            if (isset($validated['package_id'])) {
+                $activeSubscription = $customer->activeSubscription;
+                
+                if ($validated['package_id']) {
+                    // Package is selected
+                    if ($activeSubscription) {
+                        // Update existing subscription
+                        if ($activeSubscription->package_id != $validated['package_id']) {
+                            $subscriptionService->update($activeSubscription, [
+                                'package_id' => $validated['package_id'],
+                                'customer_id' => $customer->id,
+                            ]);
+                        }
+                    } else {
+                        // Create new subscription
+                        $subscriptionService->create([
+                            'customer_id' => $customer->id,
+                            'package_id' => $validated['package_id'],
+                            'start_date' => now()->toDateString(),
+                            'status' => 'active',
+                        ]);
+                    }
+                } else if ($activeSubscription) {
+                    // Package removed - cancel subscription
+                    $subscriptionService->cancel($activeSubscription);
+                }
+            }
+
+            // Handle inventory items - replace all existing sales
+            if (isset($validated['inventory_items'])) {
+                // Restore quantities from existing sales before deleting
+                $existingSales = $customer->inventorySales()->with('inventory')->get();
+                foreach ($existingSales as $sale) {
+                    if ($sale->inventory) {
+                        $sale->inventory->increment('quantity', $sale->quantity);
+                    }
+                }
+                
+                // Delete existing inventory sales
+                $customer->inventorySales()->delete();
+                
+                // Create new inventory sales
+                if (is_array($validated['inventory_items']) && count($validated['inventory_items']) > 0) {
+                    foreach ($validated['inventory_items'] as $item) {
+                        $inventory = Inventory::find($item['inventory_id']);
+                        if ($inventory) {
+                            // Check if enough quantity is available
+                            if ($inventory->quantity < $item['quantity']) {
+                                throw new \Exception("Insufficient quantity for {$inventory->name}. Available: {$inventory->quantity}, Requested: {$item['quantity']}");
+                            }
+
+                            // Create sale record
+                            CustomerInventorySale::create([
+                                'customer_id' => $customer->id,
+                                'inventory_id' => $item['inventory_id'],
+                                'quantity' => $item['quantity'],
+                                'unit_price' => $item['unit_price'],
+                                'total_price' => $item['quantity'] * $item['unit_price'],
+                            ]);
+
+                            // Update inventory quantity
+                            $inventory->decrement('quantity', $item['quantity']);
+                        }
+                    }
+                }
             }
 
             $customer->load('user'); // Refresh relationship
@@ -119,6 +274,8 @@ class CustomerController extends Controller
         $customer = Customer::findOrFail($id);
         DB::transaction(function () use ($customer) {
             // Soft delete the associated user
+            $subscriptions = $customer->subscriptions();
+            dd($subscriptions);
             $customer->user->delete();
 
             // Soft delete the customer
@@ -139,7 +296,7 @@ class CustomerController extends Controller
         $customer = Customer::findOrFail($id);
         $customer->load(['payments', 'subscriptions.package']);
 
-        $totalPayments = $customer->payments()->sum('amount');
+        $totalPayments = $customer->payments()->where('status', 'paid')->sum('amount');
         $activeSubscriptions = $customer->subscriptions()
             ->where('status', 'active')
             ->get();

@@ -23,6 +23,7 @@ class AreaResource extends BaseResource
             'infrastructure' => $this->infrastructure,
             'manager'       => $this->manager,
             'customers_count' => $this->customers_count ?? 0,
+            'employees_count' => $this->employees_count ?? 0,
             'children'      => AreaResource::collection($this->whenLoaded('children')),
             'parent'        => new AreaResource($this->whenLoaded('parent')),
             'created_at'    => $this->created_at?->toDateTimeString(),

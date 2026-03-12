@@ -95,13 +95,17 @@ return [
      * This works for all Cache facade calls, cache() helper
      * calls and direct calls to injected cache stores.
      *
-     * Each key in cache will have a tag applied on it. This tag is used to
-     * scope the cache both when writing to it and when reading from it.
+     * IMPORTANT: Cache tags only work with Redis, Memcached, and DynamoDB drivers.
+     * For file and database cache drivers, tenant isolation is handled via
+     * prefix-based isolation in AppServiceProvider (which adds tenant ID to cache prefix).
+     *
+     * Each key in cache will have a tag applied on it (for tag-supported drivers).
+     * This tag is used to scope the cache both when writing to it and when reading from it.
      *
      * You can clear cache selectively by specifying the tag.
      */
     'cache' => [
-        'tag_base' => 'tenant', // This tag_base, followed by the tenant_id, will form a tag that will be applied on each cache call.
+        'tag_base' => 'tenant', // This tag_base, followed by the tenant_id, will form a tag that will be applied on each cache call (Redis/Memcached/DynamoDB only).
     ],
 
     /**

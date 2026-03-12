@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-use App\Http\Controllers\{AccountController, AreaController, ComplaintController, CommunicationController, CommunicationSettingController, CommunicationTemplateController, ContactController, CustomerController, DashboardController, EmployeeController, EquipmentController, GeneralSettingController, InvoiceController, PackageController, PaymentController, ProfileController, ReportController, RoleController, SubscriptionController, TaskController, WhatsAppWebhookController};
+use App\Http\Controllers\{AccountController, AreaController, ComplaintController, CommunicationController, CommunicationSettingController, CommunicationTemplateController, ContactController, CustomerController, DashboardController, EmployeeController, EquipmentController, GeneralSettingController, InventoryController, InvoiceController, PackageController, PaymentController, ProfileController, ReportController, RoleController, SubscriptionController, TaskController, WhatsAppWebhookController};
 use Illuminate\Http\Request;
 use App\Http\Resources\User\UserResource;
 use App\Http\Resources\User\ProfileResource;
@@ -211,6 +211,7 @@ Route::middleware(['auth:sanctum'])->group(function () {
         'update' => 'permission:update-package',
         'destroy' => 'permission:delete-package',
     ]);
+    Route::get('areas/{id}/delete-info', [AreaController::class, 'deleteInfo'])->middleware('permission:delete-area');
     Route::apiResource('areas', AreaController::class);
     attach_permission_middleware('areas', [
         'index' => 'permission:view-area',
@@ -227,6 +228,15 @@ Route::middleware(['auth:sanctum'])->group(function () {
         'update' => 'permission:update-equipment',
         'destroy' => 'permission:delete-equipment',
     ]);
+    Route::apiResource('inventory', InventoryController::class);
+    attach_permission_middleware('inventory', [
+        'index' => 'permission:view-inventory',
+        'show' => 'permission:view-inventory',
+        'store' => 'permission:create-inventory',
+        'update' => 'permission:update-inventory',
+        'destroy' => 'permission:delete-inventory',
+    ]);
+    Route::get('inventory-statistics', [InventoryController::class, 'statistics'])->middleware('permission:view-inventory');
     Route::apiResource('complaints', ComplaintController::class);
     attach_permission_middleware('complaints', [
         'index' => 'permission:view-complaint',

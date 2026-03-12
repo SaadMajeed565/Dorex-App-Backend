@@ -110,12 +110,25 @@ class RoleService
      *
      * This is critical because users inherit permissions from their roles,
      * and getAllPermissions() must return fresh data including role permissions.
+     * 
+     * IMPORTANT: This method is tenant-aware. The cache operations will
+     * automatically use tenant-specific cache keys:
+     * - For Redis/Memcached: CacheTenancyBootstrapper uses tags
+     * - For file/database cache: AppServiceProvider adds tenant prefix (CacheTenancyBootstrapper is disabled)
      */
     protected function clearPermissionCacheForRole(Role $role): void
     {
-        // Clear the general permission cache first
-        // This clears Spatie Permission's internal cache
-        app()[PermissionRegistrar::class]->forgetCachedPermissions();
+        try {
+            // Clear the general permission cache first
+            // This clears Spatie Permission's internal cache
+            // The PermissionRegistrar's forgetCachedPermissions() is tenant-aware
+            // when used within tenant context
+            app()[PermissionRegistrar::class]->forgetCachedPermissions();
+        } catch (\Exception $e) {
+            // If cache tags are not supported (file/database cache), 
+            // forgetCachedPermissions() might fail. Fall back silently.
+            // This is safe because we're using tenant-aware cache prefix.
+        }
 
         // Get all users with this role
         $users = User::role($role->name)->get();
@@ -132,6 +145,9 @@ class RoleService
         }
 
         // Clear Laravel's general cache as well to be thorough
+        // This cache key will be tenant-aware:
+        // - For Redis/Memcached: CacheTenancyBootstrapper tags
+        // - For file/database: tenant prefix from AppServiceProvider
         Cache::forget('spatie.permission.cache');
     }
 }

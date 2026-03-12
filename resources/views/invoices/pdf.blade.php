@@ -278,11 +278,11 @@
             <div class="info-box info-box-right">
                 <div style="margin-bottom: 10px;">
                     <div class="info-label">Issue Date</div>
-                    <div class="info-value">{{ $invoice->issue_date->format('M d, Y') }}</div>
+                    <div class="info-value">{{ $invoice->issue_date->format('M d, Y H:i') }}</div>
                 </div>
                 <div style="margin-bottom: 10px;">
                     <div class="info-label">Due Date</div>
-                    <div class="info-value">{{ $invoice->due_date->format('M d, Y') }}</div>
+                    <div class="info-value">{{ $invoice->due_date->format('M d, Y H:i') }}</div>
                 </div>
                 @if($invoice->subscription)
                 <div>

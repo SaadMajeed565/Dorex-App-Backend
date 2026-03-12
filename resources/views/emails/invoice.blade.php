@@ -119,11 +119,11 @@
                     </tr>
                     <tr>
                         <td>Issue Date</td>
-                        <td>{{ $invoice->issue_date->format('M d, Y') }}</td>
+                        <td>{{ $invoice->issue_date->format('M d, Y H:i') }}</td>
                     </tr>
                     <tr>
                         <td>Due Date</td>
-                        <td>{{ $invoice->due_date->format('M d, Y') }}</td>
+                        <td>{{ $invoice->due_date->format('M d, Y H:i') }}</td>
                     </tr>
                     <tr>
                         <td>Status</td>
@@ -161,7 +161,7 @@
             @if($invoice->due_date->isPast())
             <p style="color: #dc2626;"><strong>Note:</strong> This invoice is overdue. Please make the payment at your earliest convenience to avoid any service interruptions.</p>
             @else
-            <p>Please ensure payment is made by <strong>{{ $invoice->due_date->format('M d, Y') }}</strong>.</p>
+            <p>Please ensure payment is made by <strong>{{ $invoice->due_date->format('M d, Y H:i') }}</strong>.</p>
             @endif
 
             <p>If you have any questions about this invoice, please don't hesitate to contact us.</p>

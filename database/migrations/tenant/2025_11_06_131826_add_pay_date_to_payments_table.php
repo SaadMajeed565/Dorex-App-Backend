@@ -12,9 +12,7 @@ return new class extends Migration
     public function up(): void
     {
         Schema::table('payments', function (Blueprint $table) {
-            if (!Schema::hasColumn('payments', 'pay_date')) {
-                $table->date('pay_date')->nullable()->after('slip_no');
-            }
+            $table->dateTime('pay_date')->nullable()->after('slip_no');
         });
     }
 
@@ -24,9 +22,7 @@ return new class extends Migration
     public function down(): void
     {
         Schema::table('payments', function (Blueprint $table) {
-            if (Schema::hasColumn('payments', 'pay_date')) {
-                $table->dropColumn('pay_date');
-            }
+            $table->dropColumn('pay_date');
         });
     }
 };

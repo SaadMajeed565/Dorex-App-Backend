@@ -54,11 +54,11 @@ class Employee extends Model
     }
 
     /**
-     * Get total amount collected by this employee.
+     * Get total amount collected by this employee (only paid payments; refunded excluded).
      */
     public function getTotalCollectionsAttribute(): float
     {
-        return (float) $this->payments()->sum('amount');
+        return (float) $this->payments()->where('status', 'paid')->sum('amount');
     }
 
     /**

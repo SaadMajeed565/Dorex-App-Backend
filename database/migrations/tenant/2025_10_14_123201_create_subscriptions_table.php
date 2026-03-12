@@ -13,7 +13,7 @@ return new class extends Migration
     {
         Schema::create('subscriptions', function (Blueprint $table) {
             $table->id();
-            $table->foreignId('customer_id')->constrained('users')->cascadeOnDelete();
+            $table->foreignId('customer_id')->constrained('customers')->cascadeOnDelete();
 
             // Reference to current package (for relation)
             $table->foreignId('package_id')->constrained('packages')->cascadeOnDelete();
@@ -22,9 +22,6 @@ return new class extends Migration
             $table->date('start_date');
             $table->date('end_date')->nullable();
             $table->string('status')->default('active');
-
-            // optional JSON snapshot of all relevant package data
-            $table->json('package_snapshot')->nullable();
 
             $table->softDeletes();
             $table->timestamps();

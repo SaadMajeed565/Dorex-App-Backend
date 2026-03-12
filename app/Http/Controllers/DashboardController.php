@@ -23,9 +23,19 @@ class DashboardController extends Controller
     public function overview(Request $request): JsonResponse
     {
         $dateRange = $request->get('date_range', 'Last 30 days');
-        $dateRangeData = $this->getDateRange($dateRange);
-        $startDate = $dateRangeData['start_date'];
-        $endDate = $dateRangeData['end_date'];
+        $startDateParam = $request->get('start_date');
+        $endDateParam = $request->get('end_date');
+        
+        // If custom dates are provided, use them directly
+        if ($startDateParam && $endDateParam) {
+            $startDate = Carbon::parse($startDateParam)->startOfDay();
+            $endDate = Carbon::parse($endDateParam)->endOfDay();
+        } else {
+            $dateRangeData = $this->getDateRange($dateRange);
+            $startDate = $dateRangeData['start_date'];
+            $endDate = $dateRangeData['end_date'];
+        }
+        
         $now = now();
 
         // Customers - totals are all-time, but recent customers are filtered by date

@@ -24,6 +24,10 @@ class Invoice extends Model
         'subscription_id',
         'payment_id',
         'created_by',
+        'period_start_date',
+        'period_end_date',
+        'package_snapshot_id',
+        'billing_amount',
         'items',
         'subtotal',
         'tax_rate',
@@ -32,6 +36,7 @@ class Invoice extends Model
         'discount_type',
         'total',
         'status',
+        'delivery_status',
         'issue_date',
         'due_date',
         'sent_at',
@@ -47,9 +52,12 @@ class Invoice extends Model
         'tax_rate' => 'decimal:2',
         'tax_amount' => 'decimal:2',
         'discount_amount' => 'decimal:2',
+        'billing_amount' => 'decimal:2',
         'total' => 'decimal:2',
-        'issue_date' => 'date',
-        'due_date' => 'date',
+        'period_start_date' => 'date',
+        'period_end_date' => 'date',
+        'issue_date' => 'datetime',
+        'due_date' => 'datetime',
         'sent_at' => 'datetime',
         'paid_at' => 'datetime',
     ];
@@ -128,9 +136,21 @@ class Invoice extends Model
         return $this->belongsTo(Subscription::class);
     }
 
+    public function packageSnapshot(): BelongsTo
+    {
+        return $this->belongsTo(PackageSnapshot::class);
+    }
+
+    /** Payment that closed this invoice (when fully paid) — backward compatibility */
     public function payment(): BelongsTo
     {
         return $this->belongsTo(Payment::class);
+    }
+
+    /** All payments applied to this invoice (invoice_id on payments); used for partial/full payment tracking */
+    public function payments(): \Illuminate\Database\Eloquent\Relations\HasMany
+    {
+        return $this->hasMany(Payment::class);
     }
 
     public function creator(): BelongsTo
@@ -154,7 +174,7 @@ class Invoice extends Model
 
     public function scopeUnpaid($query)
     {
-        return $query->whereIn('status', ['draft', 'sent', 'overdue', 'partial']);
+        return $query->whereIn('status', ['unpaid', 'overdue', 'partial']);
     }
 
     public function scopePaid($query)
@@ -167,12 +187,17 @@ class Invoice extends Model
      */
     public function isDraft(): bool
     {
-        return $this->status === 'draft';
+        return $this->delivery_status === 'draft';
     }
 
     public function isSent(): bool
     {
-        return $this->status === 'sent';
+        return $this->delivery_status === 'sent';
+    }
+
+    public function isUnpaid(): bool
+    {
+        return $this->status === 'unpaid';
     }
 
     public function isPaid(): bool
@@ -182,7 +207,7 @@ class Invoice extends Model
 
     public function isOverdue(): bool
     {
-        return $this->status === 'overdue' || 
+        return $this->status === 'overdue' ||
                ($this->due_date && $this->due_date->isPast() && !$this->isPaid());
     }
 
@@ -193,23 +218,23 @@ class Invoice extends Model
 
     public function canBeEdited(): bool
     {
-        return in_array($this->status, ['draft']);
+        return in_array($this->delivery_status, ['draft']);
     }
 
     public function canBeSent(): bool
     {
-        return in_array($this->status, ['draft', 'sent']);
+        return in_array($this->delivery_status, ['draft', 'sent', 'failed']);
     }
 
     public function canBePaid(): bool
     {
-        return in_array($this->status, ['sent', 'overdue', 'partial']);
+        return in_array($this->status, ['unpaid', 'overdue', 'partial']);
     }
 
     public function markAsSent(): void
     {
         $this->update([
-            'status' => 'sent',
+            'delivery_status' => 'sent',
             'sent_at' => now(),
         ]);
     }
@@ -244,15 +269,21 @@ class Invoice extends Model
     }
 
     /**
-     * Get the amount due (total - payments made).
+     * Sum of payments applied to this invoice (only status = paid; refunded payments do not count).
+     */
+    public function getAmountPaidAttribute(): float
+    {
+        return (float) $this->payments()->where('status', 'paid')->sum('amount');
+    }
+
+    /**
+     * Amount still due (total - amount paid).
      */
     public function getAmountDueAttribute(): float
     {
-        if ($this->isPaid()) {
-            return 0;
-        }
-        // For partial payments, you could calculate based on related payments
-        return (float) $this->total;
+        $total = (float) $this->total;
+        $paid = $this->amount_paid;
+        return max(0, $total - $paid);
     }
 }
 

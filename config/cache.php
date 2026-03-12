@@ -101,6 +101,11 @@ return [
     | stores, there might be other applications using the same cache. For
     | that reason, you may prefix every cache key to avoid collisions.
     |
+    | IMPORTANT FOR MULTI-TENANT SETUPS:
+    | - For Redis and Memcached: CacheTenancyBootstrapper uses tags for tenant isolation
+    | - For file and database cache: AppServiceProvider dynamically adds tenant ID to prefix
+    | - All cache operations are automatically tenant-aware when within tenant context
+    |
     */
 
     'prefix' => env('CACHE_PREFIX', Str::slug((string) env('APP_NAME', 'laravel')).'-cache-'),
