@@ -24,10 +24,14 @@ class AuthController extends Controller
     {
         $validated = $request->validated();
 
-        // Create user using service
         $user = $userService->create($validated, $request);
 
-        // Update last login details (same as your original logic)
+        // Assign Spatie role if provided (for central/company registration)
+        if (!empty($validated['role'])) {
+            $user->assignRole($validated['role']);
+        }
+
+        // Update last login details
         $user->update([
             'last_login_at' => now(),
             'last_login_ip' => $request->ip(),

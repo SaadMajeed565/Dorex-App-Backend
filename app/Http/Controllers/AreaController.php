@@ -19,15 +19,29 @@ class AreaController extends Controller
     /**
      * Display a listing of the resource.
      */
-    public function index()
+    public function index(Request $request)
     {
-        $areas = Area::with('parent', 'children')
-            ->withCount(['customers', 'employees'])
-            ->get();
+        $query = Area::with('parent', 'children')
+            ->withCount(['customers', 'employees']);
+
+        if ($search = $request->get('search')) {
+            $query->where('name', 'like', "%{$search}%");
+        }
+
+        $perPage = $request->get('per_page', 15);
+        $paginator = $query->paginate($perPage);
 
         return response()->json([
             'status'    => true,
-            'areas' => AreaResource::collection($areas),
+            'areas' => AreaResource::collection($paginator->items()),
+            'pagination' => [
+                'current_page' => $paginator->currentPage(),
+                'last_page'    => $paginator->lastPage(),
+                'per_page'     => $paginator->perPage(),
+                'total'        => $paginator->total(),
+                'from'         => $paginator->firstItem(),
+                'to'           => $paginator->lastItem(),
+            ],
         ]);
     }
 

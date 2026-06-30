@@ -342,25 +342,35 @@ class InvoiceController extends Controller
      */
     public function statistics(): JsonResponse
     {
+        $agg = Invoice::selectRaw("
+            COUNT(*) as total,
+            SUM(CASE WHEN status = 'unpaid' THEN 1 ELSE 0 END) as unpaid,
+            SUM(CASE WHEN status = 'paid' THEN 1 ELSE 0 END) as paid,
+            SUM(CASE WHEN status = 'partial' THEN 1 ELSE 0 END) as partial,
+            SUM(CASE WHEN status = 'cancelled' THEN 1 ELSE 0 END) as cancelled,
+            SUM(CASE WHEN due_date < NOW() AND status NOT IN ('paid', 'cancelled') THEN 1 ELSE 0 END) as overdue,
+            SUM(total) as total_amount,
+            SUM(CASE WHEN status = 'paid' THEN total ELSE 0 END) as paid_amount,
+            SUM(CASE WHEN status IN ('unpaid', 'overdue', 'partial') THEN total ELSE 0 END) as unpaid_amount,
+            SUM(CASE WHEN due_date < NOW() AND status NOT IN ('paid', 'cancelled') THEN total ELSE 0 END) as overdue_amount,
+            SUM(CASE WHEN MONTH(issue_date) = ? AND YEAR(issue_date) = ? THEN 1 ELSE 0 END) as this_month,
+            SUM(CASE WHEN MONTH(issue_date) = ? AND YEAR(issue_date) = ? THEN total ELSE 0 END) as this_month_amount
+        ", [now()->month, now()->year, now()->month, now()->year])
+            ->first();
+
         $stats = [
-            'total' => Invoice::count(),
-            'unpaid' => Invoice::where('status', 'unpaid')->count(),
-            'paid' => Invoice::where('status', 'paid')->count(),
-            'partial' => Invoice::where('status', 'partial')->count(),
-            'overdue' => Invoice::overdue()->count(),
-            'cancelled' => Invoice::where('status', 'cancelled')->count(),
-            
-            'total_amount' => (float) Invoice::sum('total'),
-            'paid_amount' => (float) Invoice::where('status', 'paid')->sum('total'),
-            'unpaid_amount' => (float) Invoice::unpaid()->sum('total'),
-            'overdue_amount' => (float) Invoice::overdue()->sum('total'),
-            
-            'this_month' => Invoice::whereMonth('issue_date', now()->month)
-                ->whereYear('issue_date', now()->year)
-                ->count(),
-            'this_month_amount' => (float) Invoice::whereMonth('issue_date', now()->month)
-                ->whereYear('issue_date', now()->year)
-                ->sum('total'),
+            'total' => (int) ($agg->total ?? 0),
+            'unpaid' => (int) ($agg->unpaid ?? 0),
+            'paid' => (int) ($agg->paid ?? 0),
+            'partial' => (int) ($agg->partial ?? 0),
+            'overdue' => (int) ($agg->overdue ?? 0),
+            'cancelled' => (int) ($agg->cancelled ?? 0),
+            'total_amount' => (float) ($agg->total_amount ?? 0),
+            'paid_amount' => (float) ($agg->paid_amount ?? 0),
+            'unpaid_amount' => (float) ($agg->unpaid_amount ?? 0),
+            'overdue_amount' => (float) ($agg->overdue_amount ?? 0),
+            'this_month' => (int) ($agg->this_month ?? 0),
+            'this_month_amount' => (float) ($agg->this_month_amount ?? 0),
         ];
 
         return response()->json([

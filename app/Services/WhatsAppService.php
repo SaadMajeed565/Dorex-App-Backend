@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\CommunicationRecipient;
 use App\Models\CommunicationSetting;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Exception;
@@ -217,6 +218,81 @@ class WhatsAppService
         }
         
         return $phone;
+    }
+
+    /**
+     * Verify webhook request signature based on the active provider
+     */
+    public function verifyWebhookSignature(Request $request): bool
+    {
+        $this->loadSettings();
+
+        switch ($this->provider) {
+            case 'twilio':
+                return $this->verifyTwilioSignature($request);
+
+            case 'whatsapp_business':
+                return $this->verifyWhatsAppBusinessSignature($request);
+
+            case 'green_api':
+                return $this->verifyGreenAPISignature($request);
+
+            default:
+                return false;
+        }
+    }
+
+    /**
+     * Verify Twilio webhook signature using X-Twilio-Signature
+     */
+    protected function verifyTwilioSignature(Request $request): bool
+    {
+        $signature = $request->header('X-Twilio-Signature');
+        $authToken = $this->getSetting('twilio_auth_token', config('services.whatsapp.twilio_auth_token'));
+
+        if (empty($signature) || empty($authToken)) {
+            return false;
+        }
+
+        $url = $request->fullUrl();
+        $body = $request->getContent();
+
+        $expected = base64_encode(hash_hmac('sha256', $url . $body, $authToken, true));
+
+        return hash_equals($expected, $signature);
+    }
+
+    /**
+     * Verify WhatsApp Business API webhook signature using X-Hub-Signature-256
+     */
+    protected function verifyWhatsAppBusinessSignature(Request $request): bool
+    {
+        $signature = $request->header('X-Hub-Signature-256');
+        $appSecret = $this->getSetting('access_token', config('services.whatsapp.access_token'));
+
+        if (empty($signature) || empty($appSecret)) {
+            return false;
+        }
+
+        $body = $request->getContent();
+        $expected = 'sha256=' . hash_hmac('sha256', $body, $appSecret);
+
+        return hash_equals($expected, $signature);
+    }
+
+    /**
+     * Verify Green API webhook using a shared token passed in the request
+     */
+    protected function verifyGreenAPISignature(Request $request): bool
+    {
+        $token = $request->query('token') ?? $request->header('X-Webhook-Token');
+        $expectedToken = $this->getSetting('green_api_token', config('services.whatsapp.green_api_token'));
+
+        if (empty($token) || empty($expectedToken)) {
+            return false;
+        }
+
+        return hash_equals($expectedToken, $token);
     }
 
     /**

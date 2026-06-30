@@ -166,4 +166,10 @@ class User extends Authenticatable
         });
     }
 
+    public function tenants(): \Illuminate\Database\Eloquent\Relations\BelongsToMany
+    {
+        return $this->belongsToMany(\App\Models\Tenant::class, 'tenant_user', 'user_id', 'tenant_id')
+            ->withPivot('role')
+            ->withTimestamps();
+    }
 }

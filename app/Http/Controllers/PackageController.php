@@ -12,12 +12,39 @@ use Illuminate\Support\Facades\DB;
 
 class PackageController extends Controller
 {
-    public function index()
+    public function index(Request $request)
     {
-        $packages = Package::all();
+        $query = Package::query();
+
+        if ($search = $request->get('search')) {
+            $query->where(function ($q) use ($search) {
+                $q->where('name', 'like', "%{$search}%")
+                  ->orWhere('description', 'like', "%{$search}%");
+            });
+        }
+
+        if ($status = $request->get('status')) {
+            if (strtolower($status) === 'active') {
+                $query->where('is_active', true);
+            } elseif (strtolower($status) === 'inactive') {
+                $query->where('is_active', false);
+            }
+        }
+
+        $perPage = $request->get('per_page', 15);
+        $paginator = $query->paginate($perPage);
+
         return response()->json([
             'status'    => true,
-            'packages' => PackageResource::collection($packages),
+            'packages' => PackageResource::collection($paginator->items()),
+            'pagination' => [
+                'current_page' => $paginator->currentPage(),
+                'last_page'    => $paginator->lastPage(),
+                'per_page'     => $paginator->perPage(),
+                'total'        => $paginator->total(),
+                'from'         => $paginator->firstItem(),
+                'to'           => $paginator->lastItem(),
+            ],
         ]);
     }
 

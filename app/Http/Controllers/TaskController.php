@@ -43,11 +43,20 @@ class TaskController extends Controller
             $query->overdue();
         }
 
-        $tasks = $query->latest()->paginate(20);
+        $perPage = $request->get('per_page', 20);
+        $tasks = $query->latest()->paginate($perPage);
 
         return response()->json([
             'status' => true,
             'data' => TaskResource::collection($tasks),
+            'pagination' => [
+                'current_page' => $tasks->currentPage(),
+                'last_page'    => $tasks->lastPage(),
+                'per_page'     => $tasks->perPage(),
+                'total'        => $tasks->total(),
+                'from'         => $tasks->firstItem(),
+                'to'           => $tasks->lastItem(),
+            ],
         ]);
     }
 

@@ -7,6 +7,7 @@ use App\Http\Resources\Subscription\SubscriptionResource;
 use App\Models\Subscription;
 use App\Services\SubscriptionService;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
 
 class SubscriptionController extends Controller
 {
@@ -20,15 +21,24 @@ class SubscriptionController extends Controller
     /**
      * Display a listing of all subscriptions.
      */
-    public function index(): JsonResponse
+    public function index(Request $request): JsonResponse
     {
+        $perPage = $request->get('per_page', 20);
         $subscriptions = Subscription::with(['customer.user', 'package', 'supervisor'])
             ->latest()
-            ->paginate(20);
+            ->paginate($perPage);
 
         return response()->json([
             'status' => true,
             'data'   => SubscriptionResource::collection($subscriptions),
+            'pagination' => [
+                'current_page' => $subscriptions->currentPage(),
+                'last_page'    => $subscriptions->lastPage(),
+                'per_page'     => $subscriptions->perPage(),
+                'total'        => $subscriptions->total(),
+                'from'         => $subscriptions->firstItem(),
+                'to'           => $subscriptions->lastItem(),
+            ],
         ]);
     }
 

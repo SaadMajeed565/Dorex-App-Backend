@@ -23,15 +23,39 @@ class ComplaintController extends Controller
     /**
      * Display a listing of complaints.
      */
-    public function index(): JsonResponse
+    public function index(Request $request): JsonResponse
     {
-        $complaints = Complaint::with(['customer.user', 'assignedEmployee.user'])
-            ->latest()
-            ->get();
+        $query = Complaint::with(['customer.user', 'assignedEmployee.user']);
+
+        if ($search = $request->get('search')) {
+            $query->where(function ($q) use ($search) {
+                $q->whereHas('customer.user', function ($sq) use ($search) {
+                    $sq->where('name', 'like', "%{$search}%")
+                      ->orWhere('email', 'like', "%{$search}%")
+                      ->orWhere('phone', 'like', "%{$search}%");
+                })->orWhere('subject', 'like', "%{$search}%")
+                  ->orWhere('ticket_number', 'like', "%{$search}%");
+            });
+        }
+
+        if ($status = $request->get('status')) {
+            $query->where('status', $status);
+        }
+
+        $perPage = $request->get('per_page', 15);
+        $paginator = $query->latest()->paginate($perPage);
 
         return response()->json([
             'status' => true,
-            'complaints' => ComplaintResource::collection($complaints),
+            'complaints' => ComplaintResource::collection($paginator->items()),
+            'pagination' => [
+                'current_page' => $paginator->currentPage(),
+                'last_page'    => $paginator->lastPage(),
+                'per_page'     => $paginator->perPage(),
+                'total'        => $paginator->total(),
+                'from'         => $paginator->firstItem(),
+                'to'           => $paginator->lastItem(),
+            ],
         ]);
     }
 

@@ -61,6 +61,8 @@ class RegisterRequest extends FormRequest
             'address' => ['nullable', 'string', 'max:255'],
             // User status: active | inactive | suspended
             'status' => ['sometimes', 'string', Rule::in(['active', 'inactive', 'suspended'])],
+            // Role: for central registration (company-admin, super-admin)
+            'role' => ['sometimes', 'string', Rule::in(['super-admin', 'company-admin'])],
         ];
     }
 

@@ -73,7 +73,7 @@ class UserService
 
     public function toggleStatus(User $user): User
     {
-        $user->is_active = !$user->is_active;
+        $user->status = $user->status === 'active' ? 'inactive' : 'active';
         $user->save();
         return $user;
     }

@@ -22,13 +22,38 @@ class PaymentController extends Controller
     /**
      * Display a listing of payments.
      */
-    public function index(): JsonResponse
+    public function index(Request $request): JsonResponse
     {
-        $payments = Payment::with(['customer', 'employee', 'account.employee.user', 'invoice.subscription'])->get();
+        $query = Payment::with(['customer', 'employee', 'account.employee.user', 'invoice.subscription']);
+
+        if ($search = $request->get('search')) {
+            $query->where(function ($q) use ($search) {
+                $q->whereHas('customer.user', function ($sq) use ($search) {
+                    $sq->where('name', 'like', "%{$search}%")
+                      ->orWhere('email', 'like', "%{$search}%")
+                      ->orWhere('phone', 'like', "%{$search}%");
+                })->orWhere('id', 'like', "%{$search}%");
+            });
+        }
+
+        if ($status = $request->get('status')) {
+            $query->where('status', $status);
+        }
+
+        $perPage = $request->get('per_page', 15);
+        $paginator = $query->latest()->paginate($perPage);
 
         return response()->json([
-            'status' => true,
-            'payments' => PaymentResource::collection($payments),
+            'status'   => true,
+            'payments' => PaymentResource::collection($paginator->items()),
+            'pagination' => [
+                'current_page' => $paginator->currentPage(),
+                'last_page'    => $paginator->lastPage(),
+                'per_page'     => $paginator->perPage(),
+                'total'        => $paginator->total(),
+                'from'         => $paginator->firstItem(),
+                'to'           => $paginator->lastItem(),
+            ],
         ]);
     }
 
@@ -180,9 +205,32 @@ class PaymentController extends Controller
     public function forceDelete($id): JsonResponse
     {
         $payment = Payment::onlyTrashed()->with(['customer', 'employee', 'invoice'])->findOrFail($id);
+        $accountId = $payment->account_id;
+        $invoice = $payment->invoice;
 
-        DB::transaction(function () use ($payment) {
+        DB::transaction(function () use ($payment, $accountId, $invoice) {
             $payment->forceDelete();
+
+            if ($invoice) {
+                $totalPaid = (float) $invoice->payments()->where('status', 'paid')->sum('amount');
+                $total = (float) $invoice->total;
+                if ($totalPaid <= 0) {
+                    $invoice->update([
+                        'status' => $invoice->due_date && $invoice->due_date->isPast() ? 'overdue' : 'unpaid',
+                        'payment_id' => null,
+                        'paid_at' => null,
+                    ]);
+                } elseif ($totalPaid < $total) {
+                    $invoice->update(['status' => 'partial', 'payment_id' => null, 'paid_at' => null]);
+                }
+            }
+
+            if ($accountId) {
+                $account = \App\Models\Account::find($accountId);
+                if ($account) {
+                    $account->updateBalance();
+                }
+            }
         });
 
         return response()->json([

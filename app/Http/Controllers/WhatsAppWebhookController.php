@@ -17,12 +17,18 @@ class WhatsAppWebhookController extends Controller
     public function handleWebhook(Request $request): JsonResponse
     {
         try {
+            $whatsAppService = app(WhatsAppService::class);
+
+            if (!$whatsAppService->verifyWebhookSignature($request)) {
+                Log::warning('WhatsApp webhook signature verification failed');
+                return response()->json(['status' => 'error', 'message' => 'Invalid signature'], 401);
+            }
+
             $data = $request->all();
             
             Log::info('WhatsApp webhook received', ['data' => $data]);
 
             // Handle different webhook formats based on provider
-            $whatsAppService = app(WhatsAppService::class);
             $provider = CommunicationSetting::getValue('whatsapp', 'provider', config('services.whatsapp.provider', 'twilio'));
 
             switch ($provider) {

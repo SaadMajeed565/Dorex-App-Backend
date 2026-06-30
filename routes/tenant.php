@@ -116,6 +116,7 @@ Route::middleware('auth:sanctum')->prefix('profile')->group(function () {
 });
 
 Route::middleware(['auth:sanctum'])->group(function () {
+    Route::get('customers/list', [CustomerController::class, 'list']); // lightweight dropdown list
     Route::softApiResource('customers', CustomerController::class);
     attach_permission_middleware('customers', [
         'index' => 'permission:view-customer',
@@ -316,6 +317,7 @@ Route::middleware(['auth:sanctum'])->group(function () {
     Route::prefix('import')->group(function () {
         Route::post('validate', [\App\Http\Controllers\ExcelImportController::class, 'validate'])->middleware('permission:view-customer|view-employee|view-package|view-area|view-subscription|view-payment|view-complaint|view-task');
         Route::post('excel', [\App\Http\Controllers\ExcelImportController::class, 'import'])->middleware('permission:create-customer|create-employee|create-package|create-area|create-subscription|create-payment|create-complaint|create-task');
+        Route::post('excel/stream', [\App\Http\Controllers\ExcelImportController::class, 'importStream'])->middleware('permission:create-customer|create-employee|create-package|create-area|create-subscription|create-payment|create-complaint|create-task');
         Route::get('template', [\App\Http\Controllers\ExcelImportController::class, 'getTemplate'])->middleware('permission:view-customer|view-employee|view-package|view-area|view-subscription|view-payment|view-complaint|view-task');
     });
 });

@@ -21,617 +21,472 @@ class ImportService
      * Import customers from Excel/CSV
      * Auto-creates: Areas, Users
      */
-    public function importCustomers(UploadedFile $file): array
+    public function importCustomers(UploadedFile $file, ?callable $onProgress = null): array
     {
         $data = $this->readFile($file);
-        $created = 0;
-        $updated = 0;
-        $errors = [];
 
-        foreach ($data as $index => $row) {
-            try {
-                $rowNumber = $index + 2; // +2 because index starts at 0 and we skip header
-
-                // Get or create area by name - if area name provided, find existing or create new, then get its ID
-                $areaId = null;
-                if (!empty($row['area'] ?? null)) {
-                    $area = Area::firstOrCreate(
-                        ['name' => trim($row['area'])],
-                        ['name' => trim($row['area'])]
-                    );
-                    $areaId = $area->id;
-                }
-
-                // Get or create user
-                $email = $row['email'] ?? null;
-                $loginId = $row['login_id'] ?? $email;
-
-                if (!$email && !$loginId) {
-                    $errors[] = "Row {$rowNumber}: Email or Login ID is required";
-                    continue;
-                }
-
-                $user = User::where('email', $email)
-                    ->orWhere('login_id', $loginId)
-                    ->first();
-
-                if ($user) {
-                    // Update existing user
-                    $user->update([
-                        'name' => $row['name'] ?? $user->name,
-                        'email' => $email ?? $user->email,
-                        'login_id' => $loginId ?? $user->login_id,
-                        'nic' => $row['nic'] ?? $user->nic,
-                        'phone' => $row['phone'] ?? $user->phone,
-                        'alternative_phone' => $row['alternative_phone'] ?? $user->alternative_phone,
-                        'address' => $row['address'] ?? $user->address,
-                        'area' => $areaId ?? $user->area,
-                    ]);
-
-                    // Update or create customer
-                    $customer = $user->customer;
-                    if ($customer) {
-                        $customer->update([
-                            'fee_amount' => $row['fee_amount'] ?? $customer->fee_amount,
-                            'payment_date' => $row['payment_date'] ?? $customer->payment_date,
-                            'panel_id' => $row['panel_id'] ?? $customer->panel_id,
-                            'panel_password' => $row['panel_password'] ?? $customer->panel_password,
-                        ]);
-                        $updated++;
-                    } else {
-                        $user->customer()->create([
-                            'fee_amount' => $row['fee_amount'] ?? 0,
-                            'payment_date' => $row['payment_date'] ?? null,
-                            'panel_id' => $row['panel_id'] ?? null,
-                            'panel_password' => $row['panel_password'] ?? null,
-                        ]);
-                        $created++;
-                    }
-                } else {
-                    // Create new user
-                    // Generate unique NIC if not provided (required field)
-                    $nic = $row['nic'] ?? null;
-                    if (empty($nic)) {
-                        // Generate a short unique NIC (max 15 chars)
-                        $nic = $this->generateTempNic($email ?? $loginId);
-                    }
-                    
-                    $user = User::create([
-                        'name' => $row['name'] ?? 'Customer',
-                        'email' => $email,
-                        'login_id' => $loginId,
-                        'password' => Hash::make($row['password'] ?? 'password123'),
-                        'nic' => $nic,
-                        'phone' => $row['phone'] ?? null,
-                        'alternative_phone' => $row['alternative_phone'] ?? null,
-                        'address' => $row['address'] ?? null,
-                        'area' => $areaId, // Store area ID
-                        'current_role' => 'customer',
-                        'status' => $row['status'] ?? 'active',
-                    ]);
-
-                    // Create customer
-                    $user->customer()->create([
-                        'fee_amount' => $row['fee_amount'] ?? 0,
-                        'payment_date' => $row['payment_date'] ?? null,
-                        'panel_id' => $row['panel_id'] ?? null,
-                        'panel_password' => $row['panel_password'] ?? null,
-                    ]);
-
-                    $created++;
-                }
-            } catch (\Exception $e) {
-                $errors[] = "Row {$rowNumber}: " . $e->getMessage();
+        return app(BatchImportProcessor::class)->process($data, function (array $row, int $rowNumber) {
+            $areaId = null;
+            if (!empty($row['area'] ?? null)) {
+                $area = Area::firstOrCreate(
+                    ['name' => trim($row['area'])],
+                    ['name' => trim($row['area'])]
+                );
+                $areaId = $area->id;
             }
-        }
 
-        return [
-            'created' => $created,
-            'updated' => $updated,
-            'errors' => $errors,
-        ];
+            $email = $row['email'] ?? null;
+            $loginId = $row['login_id'] ?? $email;
+
+            if (!$email && !$loginId) {
+                throw new \Exception('Email or Login ID is required');
+            }
+
+            $user = User::where('email', $email)
+                ->orWhere('login_id', $loginId)
+                ->first();
+
+            if ($user) {
+                $user->update([
+                    'name' => $row['name'] ?? $user->name,
+                    'email' => $email ?? $user->email,
+                    'login_id' => $loginId ?? $user->login_id,
+                    'nic' => $row['nic'] ?? $user->nic,
+                    'phone' => $row['phone'] ?? $user->phone,
+                    'alternative_phone' => $row['alternative_phone'] ?? $user->alternative_phone,
+                    'address' => $row['address'] ?? $user->address,
+                    'area' => $areaId ?? $user->area,
+                ]);
+
+                $customer = $user->customer;
+                if ($customer) {
+                    $customer->update([
+                        'fee_amount' => $row['fee_amount'] ?? $customer->fee_amount,
+                        'payment_date' => $row['payment_date'] ?? $customer->payment_date,
+                        'panel_id' => $row['panel_id'] ?? $customer->panel_id,
+                        'panel_password' => $row['panel_password'] ?? $customer->panel_password,
+                    ]);
+                    return 'updated';
+                }
+
+                $user->customer()->create([
+                    'fee_amount' => $row['fee_amount'] ?? 0,
+                    'payment_date' => $row['payment_date'] ?? null,
+                    'panel_id' => $row['panel_id'] ?? null,
+                    'panel_password' => $row['panel_password'] ?? null,
+                ]);
+                return 'created';
+            }
+
+            $nic = $row['nic'] ?? null;
+            if (empty($nic)) {
+                $nic = $this->generateTempNic($email ?? $loginId);
+            }
+
+            $user = User::create([
+                'name' => $row['name'] ?? 'Customer',
+                'email' => $email,
+                'login_id' => $loginId,
+                'password' => Hash::make($row['password'] ?? 'password123'),
+                'nic' => $nic,
+                'phone' => $row['phone'] ?? null,
+                'alternative_phone' => $row['alternative_phone'] ?? null,
+                'address' => $row['address'] ?? null,
+                'area' => $areaId,
+                'current_role' => 'customer',
+                'status' => $row['status'] ?? 'active',
+            ]);
+
+            $user->customer()->create([
+                'fee_amount' => $row['fee_amount'] ?? 0,
+                'payment_date' => $row['payment_date'] ?? null,
+                'panel_id' => $row['panel_id'] ?? null,
+                'panel_password' => $row['panel_password'] ?? null,
+            ]);
+
+            return 'created';
+        }, $onProgress);
     }
 
     /**
      * Import subscriptions from Excel/CSV
      * Auto-creates: Customers, Packages, Users (supervisor)
      */
-    public function importSubscriptions(UploadedFile $file): array
+    public function importSubscriptions(UploadedFile $file, ?callable $onProgress = null): array
     {
         $data = $this->readFile($file);
-        $created = 0;
-        $errors = [];
 
-        foreach ($data as $index => $row) {
-            try {
-                $rowNumber = $index + 2;
+        return app(BatchImportProcessor::class)->process($data, function (array $row, int $rowNumber) {
+            $customerEmail = $row['customer_email'] ?? $row['email'] ?? null;
+            $customerLoginId = $row['customer_login_id'] ?? $row['login_id'] ?? null;
 
-                // Get or create customer by email or login_id - if not found, create new customer
-                $customerEmail = $row['customer_email'] ?? $row['email'] ?? null;
-                $customerLoginId = $row['customer_login_id'] ?? $row['login_id'] ?? null;
+            if (!$customerEmail && !$customerLoginId) {
+                throw new \Exception('Customer email or login_id is required');
+            }
 
-                if (!$customerEmail && !$customerLoginId) {
-                    $errors[] = "Row {$rowNumber}: Customer email or login_id is required";
-                    continue;
+            $user = User::where('email', $customerEmail)
+                ->orWhere('login_id', $customerLoginId)
+                ->first();
+
+            if (!$user) {
+                $nic = $row['customer_nic'] ?? $row['nic'] ?? null;
+                if (empty($nic)) {
+                    $nic = $this->generateTempNic($customerEmail ?? $customerLoginId);
                 }
 
-                $user = User::where('email', $customerEmail)
-                    ->orWhere('login_id', $customerLoginId)
-                    ->first();
-
-                if (!$user) {
-                    // Create new user and customer if not found
-                    // Generate unique NIC if not provided (required field)
-                    $nic = $row['customer_nic'] ?? $row['nic'] ?? null;
-                    if (empty($nic)) {
-                        // Generate a short unique NIC (max 15 chars)
-                        $nic = $this->generateTempNic($customerEmail ?? $customerLoginId);
-                    }
-                    
-                    $user = User::create([
-                        'name' => $row['customer_name'] ?? $customerEmail ?? $customerLoginId,
-                        'email' => $customerEmail,
-                        'login_id' => $customerLoginId ?? $customerEmail,
-                        'password' => Hash::make('password123'),
-                        'nic' => $nic,
-                        'phone' => $row['customer_phone'] ?? $row['phone'] ?? '',
-                        'current_role' => 'customer',
-                        'status' => 'active',
-                    ]);
+                $user = User::create([
+                    'name' => $row['customer_name'] ?? $customerEmail ?? $customerLoginId,
+                    'email' => $customerEmail,
+                    'login_id' => $customerLoginId ?? $customerEmail,
+                    'password' => Hash::make('password123'),
+                    'nic' => $nic,
+                    'phone' => $row['customer_phone'] ?? $row['phone'] ?? '',
+                    'current_role' => 'customer',
+                    'status' => 'active',
+                ]);
+                $customer = $user->customer()->create([
+                    'fee_amount' => 0,
+                    'payment_date' => null,
+                ]);
+            } else {
+                $customer = $user->customer;
+                if (!$customer) {
                     $customer = $user->customer()->create([
                         'fee_amount' => 0,
                         'payment_date' => null,
                     ]);
-                } else {
-                    // Ensure customer record exists
-                    $customer = $user->customer;
-                    if (!$customer) {
-                        $customer = $user->customer()->create([
-                            'fee_amount' => 0,
-                            'payment_date' => null,
-                        ]);
+                }
+            }
+
+            $packageName = $row['package_name'] ?? null;
+            if (!$packageName) {
+                throw new \Exception('Package name is required');
+            }
+
+            $packageCompanyName = trim($row['package_company_name'] ?? $row['company_name'] ?? '');
+            if (empty($packageCompanyName)) {
+                throw new \Exception('Package company name is required');
+            }
+
+            $package = Package::firstOrCreate(
+                ['name' => trim($packageName)],
+                [
+                    'company_name' => $packageCompanyName,
+                    'name' => trim($packageName),
+                    'description' => $row['package_description'] ?? null,
+                    'speed' => $row['package_speed'] ?? null,
+                    'purchase_price' => $row['package_purchase_price'] ?? 0,
+                    'sale_price' => $row['package_sale_price'] ?? 0,
+                    'is_active' => true,
+                ]
+            );
+
+            $supervisorEmail = $row['supervisor_email'] ?? null;
+            $supervisor = null;
+            if ($supervisorEmail) {
+                $supervisorUser = User::where('email', $supervisorEmail)->first();
+                if (!$supervisorUser) {
+                    $supervisorNic = $row['supervisor_nic'] ?? $row['nic'] ?? null;
+                    if (empty($supervisorNic)) {
+                        $supervisorNic = $this->generateTempNic($supervisorEmail);
                     }
-                }
 
-                // Get or create package
-                $packageName = $row['package_name'] ?? null;
-                if (!$packageName) {
-                    $errors[] = "Row {$rowNumber}: Package name is required";
-                    continue;
-                }
-
-                $packageCompanyName = trim($row['package_company_name'] ?? $row['company_name'] ?? '');
-                if (empty($packageCompanyName)) {
-                    $errors[] = "Row {$rowNumber}: Package company name is required";
-                    continue;
-                }
-
-                $package = Package::firstOrCreate(
-                    ['name' => trim($packageName)],
-                    [
-                        'company_name' => $packageCompanyName,
-                        'name' => trim($packageName),
-                        'description' => $row['package_description'] ?? null,
-                        'speed' => $row['package_speed'] ?? null,
-                        'purchase_price' => $row['package_purchase_price'] ?? 0,
-                        'sale_price' => $row['package_sale_price'] ?? 0,
-                        'is_active' => true,
-                    ]
-                );
-
-                // Get or create supervisor (employee) by email - if not found, create new employee
-                $supervisorEmail = $row['supervisor_email'] ?? null;
-                $supervisor = null;
-                if ($supervisorEmail) {
-                    $supervisorUser = User::where('email', $supervisorEmail)->first();
-                    if (!$supervisorUser) {
-                        // Create new user and employee if not found
-                        // Generate unique NIC if not provided (required field)
-                        $supervisorNic = $row['supervisor_nic'] ?? $row['nic'] ?? null;
-                        if (empty($supervisorNic)) {
-                            // Generate a short unique NIC (max 15 chars)
-                            $supervisorNic = $this->generateTempNic($supervisorEmail);
-                        }
-                        
-                        $supervisorUser = User::create([
-                            'name' => $row['supervisor_name'] ?? $supervisorEmail,
-                            'email' => $supervisorEmail,
-                            'login_id' => $supervisorEmail,
-                            'password' => Hash::make('password123'),
-                            'nic' => $supervisorNic,
-                            'phone' => $row['supervisor_phone'] ?? $row['phone'] ?? '',
-                            'current_role' => 'employee',
-                            'status' => 'active',
-                        ]);
+                    $supervisorUser = User::create([
+                        'name' => $row['supervisor_name'] ?? $supervisorEmail,
+                        'email' => $supervisorEmail,
+                        'login_id' => $supervisorEmail,
+                        'password' => Hash::make('password123'),
+                        'nic' => $supervisorNic,
+                        'phone' => $row['supervisor_phone'] ?? $row['phone'] ?? '',
+                        'current_role' => 'employee',
+                        'status' => 'active',
+                    ]);
+                    $supervisorUser->employee()->create([
+                        'designation' => 'supervisor',
+                    ]);
+                } else {
+                    if (!$supervisorUser->employee) {
                         $supervisorUser->employee()->create([
                             'designation' => 'supervisor',
                         ]);
-                    } else {
-                        // Ensure employee record exists
-                        if (!$supervisorUser->employee) {
-                            $supervisorUser->employee()->create([
-                                'designation' => 'supervisor',
-                            ]);
-                        }
                     }
-                    $supervisor = $supervisorUser;
                 }
-
-                // Create subscription
-                Subscription::create([
-                    'customer_id' => $customer->id,
-                    'package_id' => $package->id,
-                    'supervisor_id' => $supervisor?->id,
-                    'start_date' => $row['start_date'] ?? now(),
-                    'end_date' => $row['end_date'] ?? null,
-                    'status' => $row['status'] ?? 'active',
-                    'package_snapshot' => [
-                        'name' => $package->name,
-                        'sale_price' => $package->sale_price,
-                        'purchase_price' => $package->purchase_price,
-                        'speed' => $package->speed,
-                    ],
-                ]);
-
-                $created++;
-            } catch (\Exception $e) {
-                $errors[] = "Row {$rowNumber}: " . $e->getMessage();
+                $supervisor = $supervisorUser;
             }
-        }
 
-        return [
-            'created' => $created,
-            'errors' => $errors,
-        ];
+            Subscription::create([
+                'customer_id' => $customer->id,
+                'package_id' => $package->id,
+                'supervisor_id' => $supervisor?->id,
+                'start_date' => $row['start_date'] ?? now(),
+                'end_date' => $row['end_date'] ?? null,
+                'status' => $row['status'] ?? 'active',
+                'package_snapshot' => [
+                    'name' => $package->name,
+                    'sale_price' => $package->sale_price,
+                    'purchase_price' => $package->purchase_price,
+                    'speed' => $package->speed,
+                ],
+            ]);
+
+            return 'created';
+        }, $onProgress);
     }
 
     /**
      * Import payments from Excel/CSV
      * Auto-creates: Customers, Employees, Subscriptions
      */
-    public function importPayments(UploadedFile $file): array
+    public function importPayments(UploadedFile $file, ?callable $onProgress = null): array
     {
         $data = $this->readFile($file);
-        $created = 0;
-        $errors = [];
 
-        foreach ($data as $index => $row) {
-            try {
-                $rowNumber = $index + 2;
+        return app(BatchImportProcessor::class)->process($data, function (array $row, int $rowNumber) {
+            $customerEmail = $row['customer_email'] ?? $row['email'] ?? null;
+            $customerLoginId = $row['customer_login_id'] ?? $row['login_id'] ?? null;
 
-                // Get or create customer by email or login_id - if not found, create new customer
-                $customerEmail = $row['customer_email'] ?? $row['email'] ?? null;
-                $customerLoginId = $row['customer_login_id'] ?? $row['login_id'] ?? null;
+            if (!$customerEmail && !$customerLoginId) {
+                throw new \Exception('Customer email or login_id is required');
+            }
 
-                if (!$customerEmail && !$customerLoginId) {
-                    $errors[] = "Row {$rowNumber}: Customer email or login_id is required";
-                    continue;
+            $user = User::where('email', $customerEmail)
+                ->orWhere('login_id', $customerLoginId)
+                ->first();
+
+            if (!$user) {
+                $nic = $row['customer_nic'] ?? $row['nic'] ?? null;
+                if (empty($nic)) {
+                    $nic = $this->generateTempNic($customerEmail ?? $customerLoginId);
                 }
 
-                $user = User::where('email', $customerEmail)
-                    ->orWhere('login_id', $customerLoginId)
-                    ->first();
-
-                if (!$user) {
-                    // Create new user and customer if not found
-                    // Generate unique NIC if not provided (required field)
-                    $nic = $row['customer_nic'] ?? $row['nic'] ?? null;
-                    if (empty($nic)) {
-                        // Generate a short unique NIC (max 15 chars)
-                        $nic = $this->generateTempNic($customerEmail ?? $customerLoginId);
-                    }
-                    
-                    $user = User::create([
-                        'name' => $row['customer_name'] ?? $customerEmail ?? $customerLoginId,
-                        'email' => $customerEmail,
-                        'login_id' => $customerLoginId ?? $customerEmail,
-                        'password' => Hash::make('password123'),
-                        'nic' => $nic,
-                        'phone' => $row['customer_phone'] ?? $row['phone'] ?? '',
-                        'current_role' => 'customer',
-                        'status' => 'active',
-                    ]);
+                $user = User::create([
+                    'name' => $row['customer_name'] ?? $customerEmail ?? $customerLoginId,
+                    'email' => $customerEmail,
+                    'login_id' => $customerLoginId ?? $customerEmail,
+                    'password' => Hash::make('password123'),
+                    'nic' => $nic,
+                    'phone' => $row['customer_phone'] ?? $row['phone'] ?? '',
+                    'current_role' => 'customer',
+                    'status' => 'active',
+                ]);
+                $customer = $user->customer()->create([
+                    'fee_amount' => 0,
+                    'payment_date' => null,
+                ]);
+            } else {
+                $customer = $user->customer;
+                if (!$customer) {
                     $customer = $user->customer()->create([
                         'fee_amount' => 0,
                         'payment_date' => null,
                     ]);
-                } else {
-                    // Ensure customer record exists
-                    $customer = $user->customer;
-                    if (!$customer) {
-                        $customer = $user->customer()->create([
-                            'fee_amount' => 0,
-                            'payment_date' => null,
-                        ]);
-                    }
                 }
+            }
 
-                // Get or create employee (collector) by email - if not found, create new employee
-                $employeeEmail = $row['employee_email'] ?? $row['collector_email'] ?? null;
-                $employee = null;
-                if ($employeeEmail) {
-                    $employeeUser = User::where('email', $employeeEmail)->first();
-                    if (!$employeeUser) {
-                        // Create new user and employee if not found
-                        // Generate unique NIC if not provided (required field)
-                        $employeeNic = $row['employee_nic'] ?? $row['collector_nic'] ?? $row['nic'] ?? null;
-                        if (empty($employeeNic)) {
-                            // Generate a short unique NIC (max 15 chars)
-                            $employeeNic = $this->generateTempNic($employeeEmail);
-                        }
-                        
-                        $employeeUser = User::create([
-                            'name' => $row['employee_name'] ?? $row['collector_name'] ?? $employeeEmail,
-                            'email' => $employeeEmail,
-                            'login_id' => $employeeEmail,
-                            'password' => Hash::make('password123'),
-                            'nic' => $employeeNic,
-                            'phone' => $row['employee_phone'] ?? $row['collector_phone'] ?? $row['phone'] ?? '',
-                            'current_role' => 'employee',
-                            'status' => 'active',
-                        ]);
+            $employeeEmail = $row['employee_email'] ?? $row['collector_email'] ?? null;
+            $employee = null;
+            if ($employeeEmail) {
+                $employeeUser = User::where('email', $employeeEmail)->first();
+                if (!$employeeUser) {
+                    $employeeNic = $row['employee_nic'] ?? $row['collector_nic'] ?? $row['nic'] ?? null;
+                    if (empty($employeeNic)) {
+                        $employeeNic = $this->generateTempNic($employeeEmail);
+                    }
+
+                    $employeeUser = User::create([
+                        'name' => $row['employee_name'] ?? $row['collector_name'] ?? $employeeEmail,
+                        'email' => $employeeEmail,
+                        'login_id' => $employeeEmail,
+                        'password' => Hash::make('password123'),
+                        'nic' => $employeeNic,
+                        'phone' => $row['employee_phone'] ?? $row['collector_phone'] ?? $row['phone'] ?? '',
+                        'current_role' => 'employee',
+                        'status' => 'active',
+                    ]);
+                    $employee = $employeeUser->employee()->create([
+                        'designation' => 'collector',
+                    ]);
+                } else {
+                    if (!$employeeUser->employee) {
                         $employee = $employeeUser->employee()->create([
                             'designation' => 'collector',
                         ]);
                     } else {
-                        // Ensure employee record exists
-                        if (!$employeeUser->employee) {
-                            $employee = $employeeUser->employee()->create([
-                                'designation' => 'collector',
-                            ]);
-                        } else {
-                            $employee = $employeeUser->employee;
-                        }
+                        $employee = $employeeUser->employee;
                     }
                 }
-
-                // Get subscription if provided (by ID or find by customer + package)
-                $subscriptionId = $row['subscription_id'] ?? null;
-                $subscription = null;
-                if ($subscriptionId) {
-                    $subscription = Subscription::find($subscriptionId);
-                }
-
-                // Create payment
-                Payment::create([
-                    'customer_id' => $customer->id,
-                    'employee_id' => $employee?->id,
-                    'subscription_id' => $subscription?->id,
-                    'amount' => $row['amount'] ?? 0,
-                    'balance_after' => $row['balance_after'] ?? null,
-                    'discount' => $row['discount'] ?? 0,
-                    'late_fee' => $row['late_fee'] ?? 0,
-                    'slip_no' => $row['slip_no'] ?? null,
-                    'pay_date' => $row['pay_date'] ?? now(),
-                ]);
-
-                $created++;
-            } catch (\Exception $e) {
-                $errors[] = "Row {$rowNumber}: " . $e->getMessage();
             }
-        }
 
-        return [
-            'created' => $created,
-            'errors' => $errors,
-        ];
+            $subscriptionId = $row['subscription_id'] ?? null;
+            if ($subscriptionId) {
+                Subscription::find($subscriptionId);
+            }
+
+            Payment::create([
+                'customer_id' => $customer->id,
+                'employee_id' => $employee?->id,
+                'amount' => $row['amount'] ?? 0,
+                'balance_after' => $row['balance_after'] ?? null,
+                'discount' => $row['discount'] ?? 0,
+                'late_fee' => $row['late_fee'] ?? 0,
+                'slip_no' => $row['slip_no'] ?? null,
+                'pay_date' => $row['pay_date'] ?? now(),
+            ]);
+
+            return 'created';
+        }, $onProgress);
     }
 
     /**
      * Import areas from Excel/CSV
      */
-    public function importAreas(UploadedFile $file): array
+    public function importAreas(UploadedFile $file, ?callable $onProgress = null): array
     {
         $data = $this->readFile($file);
-        $created = 0;
-        $updated = 0;
-        $errors = [];
 
-        foreach ($data as $index => $row) {
-            try {
-                $rowNumber = $index + 2;
-
-                $areaName = $row['name'] ?? $row['area'] ?? null;
-                if (!$areaName) {
-                    $errors[] = "Row {$rowNumber}: Area name is required";
-                    continue;
-                }
-
-                $parentAreaName = $row['parent_area'] ?? null;
-                $parentArea = null;
-                if ($parentAreaName) {
-                    $parentArea = Area::firstOrCreate(
-                        ['name' => trim($parentAreaName)],
-                        ['name' => trim($parentAreaName)]
-                    );
-                }
-
-                $area = Area::updateOrCreate(
-                    ['name' => trim($areaName)],
-                    [
-                        'name' => trim($areaName),
-                        'parent_area_id' => $parentArea?->id,
-                        'coverage_map' => $row['coverage_map'] ?? null,
-                    ]
-                );
-
-                if ($area->wasRecentlyCreated) {
-                    $created++;
-                } else {
-                    $updated++;
-                }
-            } catch (\Exception $e) {
-                $errors[] = "Row {$rowNumber}: " . $e->getMessage();
+        return app(BatchImportProcessor::class)->process($data, function (array $row, int $rowNumber) {
+            $areaName = $row['name'] ?? $row['area'] ?? null;
+            if (!$areaName) {
+                throw new \Exception('Area name is required');
             }
-        }
 
-        return [
-            'created' => $created,
-            'updated' => $updated,
-            'errors' => $errors,
-        ];
+            $parentAreaName = $row['parent_area'] ?? null;
+            $parentArea = null;
+            if ($parentAreaName) {
+                $parentArea = Area::firstOrCreate(
+                    ['name' => trim($parentAreaName)],
+                    ['name' => trim($parentAreaName)]
+                );
+            }
+
+            $area = Area::updateOrCreate(
+                ['name' => trim($areaName)],
+                [
+                    'name' => trim($areaName),
+                    'parent_area_id' => $parentArea?->id,
+                    'coverage_map' => $row['coverage_map'] ?? null,
+                ]
+            );
+
+            return $area->wasRecentlyCreated ? 'created' : 'updated';
+        }, $onProgress);
     }
 
     /**
      * Import packages from Excel/CSV
      */
-    public function importPackages(UploadedFile $file): array
+    public function importPackages(UploadedFile $file, ?callable $onProgress = null): array
     {
         $data = $this->readFile($file);
-        $created = 0;
-        $updated = 0;
-        $errors = [];
 
-        foreach ($data as $index => $row) {
-            try {
-                $rowNumber = $index + 2;
-
-                $packageName = $row['name'] ?? null;
-                if (!$packageName) {
-                    $errors[] = "Row {$rowNumber}: Package name is required";
-                    continue;
-                }
-
-                $companyName = trim($row['company_name'] ?? '');
-                if (empty($companyName)) {
-                    $errors[] = "Row {$rowNumber}: Company name is required";
-                    continue;
-                }
-
-                $package = Package::updateOrCreate(
-                    ['name' => trim($packageName)],
-                    [
-                        'company_name' => $companyName,
-                        'name' => trim($packageName),
-                        'description' => $row['description'] ?? null,
-                        'speed' => $row['speed'] ?? null,
-                        'purchase_price' => $row['purchase_price'] ?? 0,
-                        'sale_price' => $row['sale_price'] ?? 0,
-                        'is_active' => isset($row['is_active']) ? (bool)$row['is_active'] : true,
-                    ]
-                );
-
-                if ($package->wasRecentlyCreated) {
-                    $created++;
-                } else {
-                    $updated++;
-                }
-            } catch (\Exception $e) {
-                $errors[] = "Row {$rowNumber}: " . $e->getMessage();
+        return app(BatchImportProcessor::class)->process($data, function (array $row, int $rowNumber) {
+            $packageName = $row['name'] ?? null;
+            if (!$packageName) {
+                throw new \Exception('Package name is required');
             }
-        }
 
-        return [
-            'created' => $created,
-            'updated' => $updated,
-            'errors' => $errors,
-        ];
+            $companyName = trim($row['company_name'] ?? '');
+            if (empty($companyName)) {
+                throw new \Exception('Company name is required');
+            }
+
+            $package = Package::updateOrCreate(
+                ['name' => trim($packageName)],
+                [
+                    'company_name' => $companyName,
+                    'name' => trim($packageName),
+                    'description' => $row['description'] ?? null,
+                    'speed' => $row['speed'] ?? null,
+                    'purchase_price' => $row['purchase_price'] ?? 0,
+                    'sale_price' => $row['sale_price'] ?? 0,
+                    'is_active' => isset($row['is_active']) ? (bool)$row['is_active'] : true,
+                ]
+            );
+
+            return $package->wasRecentlyCreated ? 'created' : 'updated';
+        }, $onProgress);
     }
 
     /**
      * Import employees from Excel/CSV
      * Auto-creates: Areas, Users
      */
-    public function importEmployees(UploadedFile $file): array
+    public function importEmployees(UploadedFile $file, ?callable $onProgress = null): array
     {
         $data = $this->readFile($file);
-        $created = 0;
-        $updated = 0;
-        $errors = [];
 
-        foreach ($data as $index => $row) {
-            try {
-                $rowNumber = $index + 2;
-
-                // Get or create area by name - if area name provided, find existing or create new, then get its ID
-                $areaId = null;
-                if (!empty($row['area'] ?? null)) {
-                    $area = Area::firstOrCreate(
-                        ['name' => trim($row['area'])],
-                        ['name' => trim($row['area'])]
-                    );
-                    $areaId = $area->id;
-                }
-
-                // Get or create user
-                $email = $row['email'] ?? null;
-                $loginId = $row['login_id'] ?? $email;
-
-                if (!$email && !$loginId) {
-                    $errors[] = "Row {$rowNumber}: Email or Login ID is required";
-                    continue;
-                }
-
-                $user = User::where('email', $email)
-                    ->orWhere('login_id', $loginId)
-                    ->first();
-
-                if ($user) {
-                    // Update existing user
-                    $user->update([
-                        'name' => $row['name'] ?? $user->name,
-                        'email' => $email ?? $user->email,
-                        'login_id' => $loginId ?? $user->login_id,
-                        'nic' => $row['nic'] ?? $user->nic,
-                        'phone' => $row['phone'] ?? $user->phone,
-                        'alternative_phone' => $row['alternative_phone'] ?? $user->alternative_phone,
-                        'address' => $row['address'] ?? $user->address,
-                        'area' => $areaId ?? $user->area,
-                    ]);
-
-                    // Update or create employee
-                    $employee = $user->employee;
-                    if ($employee) {
-                        $employee->update([
-                            'designation' => $row['designation'] ?? $employee->designation,
-                        ]);
-                        $updated++;
-                    } else {
-                        $user->employee()->create([
-                            'designation' => $row['designation'] ?? 'employee',
-                        ]);
-                        $created++;
-                    }
-                } else {
-                    // Create new user
-                    // Generate unique NIC if not provided (required field)
-                    $nic = $row['nic'] ?? null;
-                    if (empty($nic)) {
-                        // Generate a short unique NIC (max 15 chars)
-                        $nic = $this->generateTempNic($email ?? $loginId);
-                    }
-                    
-                    $user = User::create([
-                        'name' => $row['name'] ?? 'Employee',
-                        'email' => $email,
-                        'login_id' => $loginId,
-                        'password' => Hash::make($row['password'] ?? 'password123'),
-                        'nic' => $nic,
-                        'phone' => $row['phone'] ?? null,
-                        'alternative_phone' => $row['alternative_phone'] ?? null,
-                        'address' => $row['address'] ?? null,
-                        'area' => $areaId, // Store area ID
-                        'current_role' => $row['designation'] ?? 'employee',
-                        'status' => $row['status'] ?? 'active',
-                    ]);
-
-                    // Create employee
-                    $employee = $user->employee()->create([
-                        'designation' => $row['designation'] ?? 'employee',
-                    ]);
-
-                    $created++;
-                }
-            } catch (\Exception $e) {
-                $errors[] = "Row {$rowNumber}: " . $e->getMessage();
+        return app(BatchImportProcessor::class)->process($data, function (array $row, int $rowNumber) {
+            $areaId = null;
+            if (!empty($row['area'] ?? null)) {
+                $area = Area::firstOrCreate(
+                    ['name' => trim($row['area'])],
+                    ['name' => trim($row['area'])]
+                );
+                $areaId = $area->id;
             }
-        }
 
-        return [
-            'created' => $created,
-            'updated' => $updated,
-            'errors' => $errors,
-        ];
+            $email = $row['email'] ?? null;
+            $loginId = $row['login_id'] ?? $email;
+
+            if (!$email && !$loginId) {
+                throw new \Exception('Email or Login ID is required');
+            }
+
+            $user = User::where('email', $email)
+                ->orWhere('login_id', $loginId)
+                ->first();
+
+            if ($user) {
+                $user->update([
+                    'name' => $row['name'] ?? $user->name,
+                    'email' => $email ?? $user->email,
+                    'login_id' => $loginId ?? $user->login_id,
+                    'nic' => $row['nic'] ?? $user->nic,
+                    'phone' => $row['phone'] ?? $user->phone,
+                    'alternative_phone' => $row['alternative_phone'] ?? $user->alternative_phone,
+                    'address' => $row['address'] ?? $user->address,
+                    'area' => $areaId ?? $user->area,
+                ]);
+
+                $employee = $user->employee;
+                if ($employee) {
+                    $employee->update([
+                        'designation' => $row['designation'] ?? $employee->designation,
+                    ]);
+                    return 'updated';
+                }
+
+                $user->employee()->create([
+                    'designation' => $row['designation'] ?? 'employee',
+                ]);
+                return 'created';
+            }
+
+            $nic = $row['nic'] ?? null;
+            if (empty($nic)) {
+                $nic = $this->generateTempNic($email ?? $loginId);
+            }
+
+            $user = User::create([
+                'name' => $row['name'] ?? 'Employee',
+                'email' => $email,
+                'login_id' => $loginId,
+                'password' => Hash::make($row['password'] ?? 'password123'),
+                'nic' => $nic,
+                'phone' => $row['phone'] ?? null,
+                'alternative_phone' => $row['alternative_phone'] ?? null,
+                'address' => $row['address'] ?? null,
+                'area' => $areaId,
+                'current_role' => $row['designation'] ?? 'employee',
+                'status' => $row['status'] ?? 'active',
+            ]);
+
+            $user->employee()->create([
+                'designation' => $row['designation'] ?? 'employee',
+            ]);
+
+            return 'created';
+        }, $onProgress);
     }
 
     /**

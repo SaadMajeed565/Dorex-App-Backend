@@ -7,6 +7,7 @@ use App\Http\Requests\Customer\UpdateRequest;
 use App\Http\Resources\Customer\CustomerResource;
 use App\Models\Area;
 use App\Models\Customer;
+use App\Models\User;
 use App\Models\CustomerInventorySale;
 use App\Models\Inventory;
 use App\Services\UserService;
@@ -20,17 +21,93 @@ class CustomerController extends Controller
     /**
      * Display a listing of the resource.
      */
-    public function index()
+    public function index(Request $request)
     {
-        // Load customers with user, area, and active subscription with package
-        $customers = Customer::with([
+        $query = Customer::with([
             'user.areaRelation',
             'activeSubscription.package'
-        ])->get();
+        ]);
+
+        // Search filter
+        if ($search = $request->get('search')) {
+            $query->whereHas('user', function ($q) use ($search) {
+                $q->where(function ($sq) use ($search) {
+                    $sq->where('name', 'like', "%{$search}%")
+                      ->orWhere('email', 'like', "%{$search}%")
+                      ->orWhere('phone', 'like', "%{$search}%")
+                      ->orWhere('login_id', 'like', "%{$search}%");
+                });
+            });
+        }
+
+        // Status filter
+        if ($status = $request->get('status')) {
+            $query->whereHas('user', function ($q) use ($status) {
+                $q->where('status', strtolower($status));
+            });
+        }
+
+        // Area filter
+        if ($area = $request->get('area')) {
+            $query->whereHas('user.areaRelation', function ($q) use ($area) {
+                $q->where('name', $area);
+            });
+        }
+
+        $perPage = $request->get('per_page', 15);
+        $paginator = $query->paginate($perPage);
+
+        // Stats for the current filter scope
+        $statsQuery = Customer::query();
+        if ($status = $request->get('status')) {
+            $statsQuery->whereHas('user', fn($q) => $q->where('status', strtolower($status)));
+        }
+        if ($area = $request->get('area')) {
+            $statsQuery->whereHas('user.areaRelation', fn($q) => $q->where('name', $area));
+        }
+        // Count distinct users for stats
+        $allUserIds = (clone $statsQuery)->pluck('user_id');
+        $activeCount = User::whereIn('id', $allUserIds)->where('status', 'active')->count();
+        $suspendedCount = User::whereIn('id', $allUserIds)->where('status', 'suspended')->count();
 
         return response()->json([
             'status'    => true,
-            'customers' => CustomerResource::collection($customers),
+            'customers' => CustomerResource::collection($paginator->items()),
+            'pagination' => [
+                'current_page' => $paginator->currentPage(),
+                'last_page'    => $paginator->lastPage(),
+                'per_page'     => $paginator->perPage(),
+                'total'        => $paginator->total(),
+                'from'         => $paginator->firstItem(),
+                'to'           => $paginator->lastItem(),
+            ],
+            'stats' => [
+                'total'     => $paginator->total(),
+                'active'    => $activeCount,
+                'suspended' => $suspendedCount,
+            ],
+            'areas' => Area::has('customers')->pluck('name'),
+        ]);
+    }
+
+    /**
+     * Lightweight list for dropdown selectors — returns all customers with minimal fields.
+     */
+    public function list(): JsonResponse
+    {
+        $customers = Customer::with('user')->get()->map(function ($customer) {
+            return [
+                'id'    => $customer->id,
+                'name'  => $customer->user?->name ?? "Customer #{$customer->id}",
+                'email' => $customer->user?->email,
+                'phone' => $customer->user?->phone,
+                'area'  => $customer->user?->areaRelation?->name,
+            ];
+        });
+
+        return response()->json([
+            'status'    => true,
+            'customers' => $customers,
         ]);
     }
 
@@ -274,8 +351,6 @@ class CustomerController extends Controller
         $customer = Customer::findOrFail($id);
         DB::transaction(function () use ($customer) {
             // Soft delete the associated user
-            $subscriptions = $customer->subscriptions();
-            dd($subscriptions);
             $customer->user->delete();
 
             // Soft delete the customer
